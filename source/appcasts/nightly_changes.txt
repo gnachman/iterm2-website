@@ -1,3 +1,423 @@
+2026-11-26: Look up the no-color button's image from the
+receiver's class
+
+The Objective-C passed self.class to find the image's
+bundle; the port named iTermNoColorAccessoryButton, which
+gives the wrong bundle for a subclass in another bundle (the
+owner, 2026-11-26: "the original code was robust to
+subclassing while this one is not"). Use Self.self, which is
+the receiver's class and is allowed before self.init in a
+convenience initializer. traps.md records this and the
+difference between NSRectFill and NSRect.fill(); reviewers
+now check that a port is as general as the Objective-C was.
+
+Swift-Port: iTermNoColorAccessoryButton kind=fix 2026-11-26:
+Rewrite comments in ported code that only made sense in the
+context of the port
+
+Comments such as "NSRectFill copies.", "as the Objective-C
+did" and "as messaging nil did" describe the code that was
+replaced, not the code that is there, and a reference to the
+migration's trap list means nothing to a reader of the app
+(the owner, 2026-11-26: "This comment only makes sense in
+the context of the port"). Reword each to say what the code
+does and why, or remove it. Comments only.
+
+Swift-Port: review-comments kind=tool 2026-11-26: Remove
+comments about the absence of thread assertions from ported
+code
+
+Each ported file carried a comment saying that no thread
+assertion was added and why. That is a note about the
+migration's process, not about the code, and tells a reader
+of the code nothing (the owner, 2026-11-26: "Odd comment
+here that doesn't seem necessary or informative"). Remove it
+from all sixteen files; comments only. The authors' and
+reviewers' standing instructions now keep such notes out of
+the code.
+
+Swift-Port: review-comments kind=tool 2026-11-26: Port
+iTermTipRootView to Swift
+
+The tip window's content view, named as a customClass in
+iTermTipWindowController.xib: flipped, an accessibility
+element after -awakeFromNib, and drawn by clearing its
+bounds. The fill uses .copy, as NSRectFill does; fill()
+would composite clear over the background and leave it. The
+nib test loads the real nib, whose window is not visible at
+launch.
+
+Tests: 6, passing against the Objective-C; the broken bodies
+failed 4 of them.  Snapshot: the readonly property flipped
+is listed over the existing getter -isFlipped, an expected
+effect of the Swift override; behavior unchanged.  No thread
+assertion: AppKit calls these on the main thread; only the
+view is touched.
+
+Swift-Port: iTermTipRootView kind=port 2026-11-26: Port
+iTermOpenQuicklyTableRowView to Swift
+
+Both classes of the file, iTermOpenQuicklyTableRowView and
+iTermOpenQuicklyTableRowView_BigSur: Open Quickly row views
+that are always emphasized, so a table that is not key still
+draws a blue selection. Their runtime names are kept; the
+first also overrides -drawSelectionInRect: only to call
+super. The .m was first moved from iTerm2Shared to
+iTerm2SharedARC.
+
+Tests: 5, passing against the Objective-C; the broken bodies
+failed 3 of them.  Snapshot: Swift cannot override only the
+getter of a readwrite property, so both classes gain a
+-setEmphasized: that calls super and list the property;
+expected, behavior unchanged.  No thread assertion: returns
+a constant or calls super, reads no state.
+
+Swift-Port: iTermOpenQuicklyTableRowView kind=port
+2026-11-26: Port iTermBaseWKWebView to Swift
+
+The WKWebView subclass that iTermBrowserWebView inherits
+from; it overrides -insertText:replacementRange: and
+-doCommandBySelector:, which WKWebView implements privately,
+only to call super. The class moves to Swift, and
+iTermBaseWKWebView.h stays (still in the bridging header)
+holding only the WKWebView(iTerm) category that makes those
+methods visible to Swift.
+
+Tests: 4; 3 seen passing against the Objective-C (the fourth
+was rewritten after its first version looked the subclass up
+by the wrong name, and holds by the subclass's declaration);
+the broken bodies failed 1 of them.  Snapshot:
+iTermBrowserWebView's two inherited initializers now list
+iTermBaseWKWebView as also implementing them, since a Swift
+class registers the initializers it inherits; expected,
+behavior unchanged.  No thread assertion: it only forwards
+to super.
+
+Swift-Port: iTermBaseWKWebView kind=port 2026-11-26: Port
+iTermBigSurTableRowView to Swift
+
+The whole of iTermCompetentTableRowView.{h,m}:
+iTermCompetentTableRowView, which fills its selection dark
+gray in a vibrant dark window (nothing makes one today), and
+iTermBigSurTableRowView, an empty NSTableRowView subclass
+that four tables make. it_dark stays an @objc method, and
+the fill uses
+.copy, as NSRectFill does.
+
+Tests: 7, passing against the Objective-C; the broken bodies
+failed 2 of them.  Snapshot: moved to Swift with no
+difference; inherited initializers only.  No thread
+assertion: AppKit draws on the main thread; reads only view,
+window.
+
+Swift-Port: iTermBigSurTableRowView kind=port 2026-11-26:
+Port iTermNoColorAccessoryButton to Swift
+
+An NSButton meant as the color panel's accessory that sends
+-noColorChosen: to the first responder; TriggerController
+only tests for its class, and nothing makes one today. Its
+-init becomes a convenience init that sizes it to the
+NoColor image plus 8 points above and below, so NSButton's
+initializers are still inherited. The
+iTermNoColorAccessoryButtonResponder protocol moves with it.
+The .m was first moved to iTerm2SharedARC.
+
+Tests: 5, passing against the Objective-C; a broken body
+failed 1 of them.  Snapshot: moved to Swift with no
+difference; -init declared, others inherited.  No thread
+assertion: it only configures the new button.
+
+Swift-Port: iTermNoColorAccessoryButton kind=port
+2026-11-26: Swift migration tools and documents, 2026-11-26,
+second part
+
+- sanitizer_tests.sh gains a combined mode: the test plan's
+address
+  sanitizer (given explicitly, since build-for-testing does
+  not take it from the plan) plus the nullability and
+  integer UBSan groups, recovering, in one build and one run
+  with three verdicts: tests, nullability (against the
+  nullability baseline) and integer (informational). The
+  ignore list applies to the UBSan groups only.  The closing
+  checks become the combined run, the thread run, the x86_64
+  build, and the lints with the code database (the owner,
+  2026-11-26: "Can the sanitizer runs be combined?"). A
+  whole trial run passed 13,512 tests with no nullability
+  report in 8.3 minutes.
+- Reviewers check that every comment makes sense by itself,
+is not
+  compressed shorthand and is not a note about the
+  migration's process, and that a port is as general as the
+  Objective-C was; authors write comments for a reader who
+  never saw the Objective-C (the owner, 2026-11-26, of three
+  comments in the day's ports).
+- traps.md: self.class is the receiver's class, so Self.self
+and not a
+  named class; NSRectFill replaces pixels where
+  NSRect.fill() blends.
+
+Swift-Port: phase0-2026-11-26b kind=tool
+
+2026-11-26: Translate new strings into all languages
+
+Extract strings and add translations for 90 new keys (rich
+tab content editor, vertical tab bar ordering, tab snoozing,
+missing-desktop alert, and others) in every catalog
+language, using each language's established terminology. Add
+a CLAUDE.md rule to extract and translate whenever
+translatable strings change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-11-26: Restore windows to their Spaces by default, with
+a one-time notice
+
+Restore windows to same Spaces now defaults to on. Windows
+restored by system window restoration go back to the Spaces
+they were on when iTerm2 quit, instead of all opening on the
+current Space. Issue 13240.
+
+For users who never set the option, the first launch that
+puts a restored window on another Space shows a notice
+explaining the change. Restore Windows to Current Space
+turns the option off and moves those windows to the current
+Space right away (through iTermWindowSpace, with a
+moveToActiveSpace fallback when the private functions are
+unavailable). It never moves a window to another display or
+into a full screen Space.
+
+The notice is skipped when nothing changed for the user:
+after an update restart, when loginwindow relaunches iTerm2
+after a restart or logout (the oapp event carries 'rsto' =
+'yes ', and AppKit restores Spaces then anyway), when iTerm2
+opens an arrangement or no windows at startup, and for
+windows an arrangement moved. It waits for the window server
+to put restored windows on their Spaces before deciding, and
+makes a window on the current Space key so closing the
+notice doesn't switch Spaces.
+
+Manual test plan: tests/spaces-restoration-notice.txt.
+
+2026-11-26: Stop passing nil where nullability says nonnull
+in three new call sites
+
+iTermHDRTextGain treats a nil background color as light and
+returns no boost, so its parameter is now nullable.
+iTermTexture's metadata lookup returns nil for a nil texture
+(an image-cache miss) without calling the runtime. The git
+poller's base comparison checks both bases are non-nil
+before comparing strings, giving the same answers as before.
+No behavior changes; the nullability sanitizer reported all
+three.
+
+Swift-Port: nullability-2026-11-26 kind=fix 2026-11-26: Port
+iTermFocusablePanel to Swift
+
+An NSPanel subclass, named in several xibs, that can become
+key and main and accepts first responder; its runtime name,
+selectors and encodings are kept, and it declares no
+initializer so nib loading still works. Swift overrides
+these getters as `override var`, so the class now also lists
+three readonly properties; the methods and encodings are
+unchanged, judged harmless in review.
+
+Tests: 6, passing against the Objective-C; a broken body
+failed 4 of them.  Snapshot: three added property entries,
+as above; nothing else.  No thread assertion: returns
+constants, reads no state.
+
+Swift-Port: iTermFocusablePanel kind=port 2026-11-26: Port
+GPBEnumArray(iTerm) to Swift
+
+-it_contains: on the protobuf runtime's GPBEnumArray, with
+its selector and encoding kept. It still compares
+-valueAtIndex:, so a raw value the validation function
+rejects is found only as kGPBUnrecognizedEnumeratorValue.
+
+Tests: 6, passing against the Objective-C; a broken body
+failed 5 of them.  Snapshot: identical for GPBEnumArray.  No
+thread assertion: only reads the caller's array.
+
+Swift-Port: GPBEnumArray(iTerm) kind=port 2026-11-26: Port
+QLPreviewPanel(iTerm) to Swift
+
++sharedPreviewPanelIfExists returns the shared panel only
+when it exists, with its selector and encoding kept; the
+result is now QLPreviewPanel?. The Swift imports
+QuickLookUI, not Quartz, because importing Quartz exposed
+ImageKit's -isSelectable on every NSObject and broke two
+existing overrides.  The .m was first moved from
+iTerm2Shared to iTerm2SharedARC.
+
+Tests: 2, passing against the Objective-C; a broken body
+failed 1 of them.  Snapshot: identical for QLPreviewPanel.
+No thread assertion: only reads the shared panel.
+
+Swift-Port: QLPreviewPanel(iTerm) kind=port
+
+2026-11-26: Port NSTextField(OptionallyBordered) to Swift
+
+The iTermOptionallyBordered protocol and the NSTextField
+category adopting it; -setOptionalBorderEnabled: still turns
+on border and background whatever its argument, with its
+selector and encoding kept. The protocol is now defined in
+Swift under its Objective-C name, which
+TriggerController.m's iTermTwoStringView still adopts; no
+Objective-C header used it.
+
+Tests: 7, passing against the Objective-C; a broken body
+failed 3 of them.  Snapshot: identical for NSTextField and
+iTermTwoStringView.  No thread assertion: sets two
+properties of receiver.
+
+Swift-Port: NSTextField(OptionallyBordered) kind=port
+2026-11-26: Port iTermGlobalSearchOutlineView to Swift
+
+The Find Globally outline view, an NSOutlineView subclass
+that the xib names by class and whose one override,
+-acceptsFirstMouse:, returns YES. Its runtime name,
+superclass, selector and encoding are kept. The xib test
+reads the source xib instead of loading the nib, because
+that window is visible at launch.
+
+Tests: 5, passing against the Objective-C; a broken body
+failed 3 of them.  Snapshot: moved to Swift with no
+difference; inherited initializers only.  No thread
+assertion: returns a constant, no state.
+
+Swift-Port: iTermGlobalSearchOutlineView kind=port
+2026-11-26: Swift migration tools and documents, 2026-11-26
+
+- nightly_clone.sh refresh: when replaying the clone's own
+commits onto
+  upstream conflicts and the owner's checkout already holds
+  them (reachable from a ref or a reflog entry), the clone
+  sets them aside under refs/nightly-saved/ and resets
+  itself. That conflict stopped three nights until someone
+  ran reset by hand. Unpushed commits are otherwise kept or
+  rebased as before.
+- The snapshot comparison lists as expected a readonly
+property that
+  appears on a Swift class over a getter the class already
+  had with the same encoding, as a Swift override var of a
+  getter the SDK imports as a property produces (the port of
+  iTermFocusablePanel). A readwrite property, a new or
+  changed getter, a class still in Objective-C and a removed
+  property still fail.
+
+Documents: the closing checks of 2026-11-26 and the two
+decisions above, both the orchestrator's and open to the
+owner.
+
+Swift-Port: phase0-2026-11-26 kind=tool
+
+2026-11-26: Match the system tab bar in the Tahoe styles on
+macOS 27
+
+On macOS 27 the selected tab is darker than the bar in dark
+mode and lighter in light mode. Match Terminal's tab bar:
+
+- Draw a standard-height selected tab's edge from
+TahoeSelectedTabEdges,
+  measured from Terminal screenshots. For each state (dark
+  or light, active or inactive) it holds how much each pixel
+  brightens or darkens relative to the fill, drawn with
+  plusLighter and multiply, so it also works over a tab
+  color. Tall tabs and high contrast keep a code-drawn edge.
+- Give the selected tab and the bar's track fitted stadium
+ends instead
+  of semicircles, and use the same curve for the progress
+  ring, preview outline, and tab group shapes.
+- Use measured fills, track rim, divider, and text colors.
+Hovering the
+  selected tab no longer changes it.
+- Line the first and last tabs up 2pt inside the track.
+Since that
+  margin ignores the left inset, styles can now say so
+  (leftMarginFollowsInsets), and the maximum left inset
+  accounts for it.
+- Drop the selected tab's drop shadow.
+
+macOS 26 is unchanged.
+
+2026-11-26: Sort directory sections by path in a vertical
+tab bar ordered by directory
+
+Sections were shown in the order each directory first
+appeared among the tabs. Now they sort as Finder does, a
+component at a time, so a directory's subdirectories follow
+it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-11-26: Number tabs in the order a sorted tab bar shows
+them
+
+When the vertical tab bar is sorted by status or working
+directory, tab numbers and the modifier+digit shortcuts now
+follow the order the bar shows, so they stay consecutive.
+The window's own tab order is unchanged. The Session Status
+tool and the chat mention picker label tabs the same way.
+
+The order comes from what was last applied to the bar, not
+from re-sorting, so a directory change that a poll hasn't
+noticed yet can't make the numbers or shortcuts disagree
+with what's drawn.
+
+2026-11-26: Add GPT-6.2, Gemini 4 Neon/Carbon/Hydrogen, and
+Claude Fable 5.2 to the AI model catalog
+
+Bump the catalog to version 7 with the models each vendor
+has added since version 6:
+
+- OpenAI: add gpt-6.2-astra (now recommended and first in
+the list) and
+  gpt-6.2-sol. Both have a 1.05M context and 128K output.
+  They reject reasoning effort "none" and the flex service
+  tier but accept priority, so they use "low" as the
+  thinking-off effort and list only the auto, default, and
+  priority tiers. The API also accepts a "max" effort, which
+  the app has no case for yet.
+- Gemini: add gemini-4-neon (now recommended in place of
+gemini-4-argon),
+  gemini-4-carbon, and gemini-4-hydrogen. The models API
+  reports a 32K output limit for Carbon, but requests with
+  65,536 succeed on all three.
+- Anthropic: add claude-fable-5-2 (1M context, 128K output,
+rejects
+  temperature).
+- DeepSeek and xAI: no change.
+
+All six new models are fixtureExempt and in
+refusalNotCaptured, so the refusal prompt is never sent to
+them. Smoke and tool-call scenarios pass against each in the
+live harness.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-11-26: Add CLAUDE.md rule about writing swift code
+instead of objc
+
+2026-11-26: Hold sorted tabs in place only while the pointer
+is active
+
+A sorted or searched vertical tab bar held back changes for
+as long as the pointer was over it, so a pointer resting
+there could leave the bar showing stale state indefinitely.
+Now the pointer holds tabs only while it is over the bar and
+either moved, clicked, dragged, or scrolled within the last
+two seconds, or a mouse button is down. When it comes to
+rest, the bar tells its delegate, which applies what was
+held back just as when the pointer leaves.
+
+PSMTabBarControl's pointerIsInside becomes
+pointerIsHoldingTabs, and tabViewPointerDidLeaveTabBar:
+becomes tabViewPointerDidReleaseTabBar:.  The idle check is
+canceled when the bar leaves its window, so it doesn't keep
+the bar alive. The clock, hit test, pressed buttons, and
+idle timer can be injected so tests drive the hold logic
+without real time.
+
 2026-11-25: Keep pinned tabs' content in a vertical tab bar
 
 A pinned tab is narrow in a horizontal tab bar, so it shows
