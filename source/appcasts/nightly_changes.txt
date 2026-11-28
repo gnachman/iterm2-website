@@ -1,3 +1,520 @@
+2026-11-27: Create the double-width glyph context only when
+it is needed
+
+Every session that used the GPU renderer allocated and
+cleared a bitmap context for DECDWL and DECDHL glyphs, and
+kept it when the GPU renderer turned off. Now the session
+creates it the first time a frame has a double-width row,
+keeps it until the cell size changes, and releases it when
+the GPU renderer turns off. Frames without such rows never
+ask for it, and glyph creation falls back to the regular
+context if it could not be allocated.
+
+2026-11-27: Keep event triggers out of the regex trigger
+list
+
+PTYTriggerEvaluator kept triggers with an event match type
+and tried them against every line, which made full-screen
+apps redraw several times slower and could bring up the
+slow-triggers offer. It now leaves them out, and Edit
+Session pairs trigger stats with the triggers the evaluator
+keeps. Also make the Help button in the slow-triggers offer
+open the help page instead of closing the offer.
+
+Issue 13245. Closes #840.
+
+Co-authored-by: George Nachman <gnachman@gmail.com>
+
+2026-11-27: Match the default app's bundle ID
+case-insensitively when opening a file at a line
+
+When you cmd-click a path with a line number and the file's
+default app is an editor that can open at a line, Semantic
+History launches that editor at the line. It decides this by
+checking the default app's bundle ID against a list of known
+editors with an exact string comparison.
+
+That comparison fails for Zed, since its bundle ID is
+dev.zed.Zed, but `kZedAppIdentifier` is dev.zed.zed, so
+Semantic History falls back to a plain open and the line
+number is dropped. Bundle IDs are case-insensitive, so the
+casing difference shouldn't decide anything.
+
+This changes the check to compare case-insensitively and
+hand on the matching constant. Everything after the check
+still compares against the constant exactly, so this keeps
+working.
+
+I don't have a Mac, so I haven't been able to build this or
+run the new test.
+
+Reported against Zed in
+https://github.com/zed-industries/zed/issues/53536.
+
+2026-11-27: Bump the Python API module version to 2.32
+
+2026-11-27: Bring the Python API's settings up to date
+
+PreferenceKey gains about 70 global settings (AI, tmux,
+window placement, word selection, Quick Look hover, margins,
+key remapping, and more) and fixes wrong value descriptions
+for the modifier remapping, theme, and tab bar position
+keys. TAB_BAR_POSITION is added as a correctly spelled alias
+for TAP_BAR_POSTIION, and replaced keys are marked
+deprecated rather than removed.
+
+The profile schema gains about 100 settings, plus light and
+dark variants for the match, IME cursor, active pane border,
+faint text, 256-color harmonization, and HDR settings.
+Integer settings with named values get new enums
+(WindowType, TimestampsStyle, CursorBlinkFadeCurve, and
+others).
+
+Fix async_set_* raising TypeError when given an enum, since
+enums can't be passed to json.dumps directly.
+
+Profile docs now include the inherited setters, and
+CLAUDE.md asks that new global and profile settings be added
+to the Python API.
+
+tests/python_api_settings_check.py checks the coverage
+against a running development build.
+
+2026-11-27: Port iTermDirectoryTreeNode to Swift
+
+A node of the recent directories tree, compiled without ARC.
+Its -dealloc only released the component and the children;
+nodes have no parent pointer. Prefixes stay NSString with
+-hasPrefix: (UTF-16 units, so a half surrogate or a
+decomposed letter matches as before). The root's component
+is nil; a nil prefix gives 0 and asserts no children, where
+-hasPrefix: raised. -init traps. iTermDirectoryTree.m reads
+each component through an NSAttributedString variable, since
+-string on an id became ambiguous.
+
+Tests: 21, passing against the Objective-C and unchanged
+after the port;
+  11 failed under one-line changes to the class.
+Snapshot: fails only on the removed -dealloc; ivars are
+Swift storage.  No thread assertion: only the history
+controller's tree, on main.
+
+Swift-Port: iTermDirectoryTreeNode kind=port 2026-11-27:
+Port iTermStatusBarTightlyPackedLayoutAlgorithm to Swift
+
+The tightly packed status bar layout: it splits the width
+the base class offers among growable components by spring
+constant, rounding down, capped at the maximum width, taking
+back a whole-point overage past the preferred width. The
+base class declares the growth method only in its
+.m, so the Swift method has the selector and no override; a test checks
+that the base class's layout reaches it. The base header
+joins the bridging header; the factory's alloc and inherited
+initializer are kept.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port;
+  9 failed under one-line changes to the class.
+Snapshot: identical in meaning; the inherited initializer is
+listed.  No thread assertion: no state; run during status
+bar layout on main.
+
+Swift-Port: iTermStatusBarTightlyPackedLayoutAlgorithm
+kind=port 2026-11-27: Port iTermHamburgerButton to Swift
+
+The ellipsis button of the session title bar and the
+toolbelt. Its private cell pops up the provider's menu as a
+context menu at the cell's center, or uses NSButtonCell's
+tracking for a view without the private protocol.  The
+provider's result is optional: the title bar's provider
+returns nil without a delegate, and that nil reaches
++popUpContextMenu: through a dynamic send. -initWithCoder:,
+-initWithFrame: and -init now trap; only -initWithFrame:
+stays unavailable to Objective-C at compile time.
+
+Tests: 14, passing against the Objective-C and unchanged
+after the port;
+  7 failed under one-line changes to the class.
+Snapshot: trapping initializers listed; NSObject property
+copies gone.  No thread assertion: views made and clicked on
+the main thread only.
+
+Swift-Port: iTermHamburgerButton kind=port 2026-11-27: Port
+RoundedRectView to Swift as iTermTransparentLayerView
+
+A layer-backed NSView whose layer is a plain CALayer with a
+clear background, not opaque; the view says it is not opaque
+and draws nothing.  The toast window controller creates one
+with -init only to carry the toast's content size, and now
+calls its local sizingView. Renamed in this commit at the
+owner's request, since it draws no rounded rectangle.
+-initWithCoder: only calls super, so a decoded view still
+gets no layer.
+
+Tests: 6, passing against the Objective-C under the old name
+and unchanged after the port but for the name; 4 failed
+under one-line changes.  Snapshot: the readonly property
+opaque is listed over the existing getter -isOpaque, an
+expected effect of the Swift override; behavior unchanged.
+No thread assertion: the toast is created on the main
+thread.
+
+Swift-Port: RoundedRectView kind=port 2026-11-27: Port
+iTermIntegerNumberFormatter to Swift
+
+Two stateless NSNumberFormatter subclasses.
+iTermIntegerNumberFormatter accepts an empty or whole-int
+partial string, as NSScanner reads one (digits of other
+scripts included); nothing in the tree uses it.
+iTermSaneNumberFormatter accepts any partial string and
+edits numbers as stringValue and strings as themselves. A
+nil value from Objective-C, which Swift would pass to super
+as NSNull, goes to string(for: nil).
+
+Tests: 19, passing against the Objective-C and unchanged
+after the port;
+  16 failed under one-line changes to the classes.
+Snapshot: identical in meaning; -init and -initWithCoder:
+inherited.  No thread assertion: no state; AppKit sends
+these on the main thread.
+
+Swift-Port: iTermIntegerNumberFormatter kind=port
+2026-11-27: Port iTermGrammarProcessor to Swift
+
+Numbers grammar rules into the BNF CoreParse builds from and
+runs the transform of the rule whose number is a syntax
+tree's tag. Tests make CoreParse rules and trees by class
+name: CoreParse cannot be linked.
+
+Tests: 18, passing against the Objective-C and unchanged
+after the port;
+  12 failed under one-line changes to the class.
+Snapshot: identical in meaning; the two ivars became Swift
+storage.  Nullability: a nil rule still reads (null) and a
+nil tree selects rule 0;
+  backusNaurForm is not optional, as its body only makes a
+  string. A nil block stops with it_fatalError where
+  -addObject: raised; no caller can.
+No thread assertion: each processor is filled in its owner's
+initializer
+  and only read afterward.
+
+Swift-Port: iTermGrammarProcessor kind=port 2026-11-27: Port
+iTermTouchBarButton to Swift
+
+The touch bar's NSButton subclass, holding the dictionary
+that says what a button does. It was compiled without ARC;
+its -dealloc only released the copied dictionary, which
+Swift now releases with the button. It declares no
+initializer, so NSButton's initializers and +buttonWith...
+factories are inherited and make the subclass. The
+unannotated property is optional, as the touch bar code sets
+it to nil.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port; 7 failed under one-line changes to the
+class.  Snapshot: fails only on the removed -dealloc; the
+ivar is Swift storage with the same accessors; inherited
+initializers listed as implemented.  No thread assertion:
+touch bar code runs on the main thread.
+
+Swift-Port: iTermTouchBarButton kind=port 2026-11-27:
+Migration tools and docs: a bugs folder, project attributes,
+the lint
+
+Bugs in the app now live in docs/swift-migration/bugs/, one
+short file per bug, each checked against the tree; bugs.md
+keeps the migration's own notes. A session fixes those bugs
+first, in file order, each with a failing test, a review,
+and its file deleted by the fix; then it ports.
+
+pbxproj_swap.py leaves indentWidth and tabWidth, which only
+Xcode's editor reads, off the Swift file reference it
+derives from a .m's.
+
+The unsafe-pointer lint no longer wants a marker for a
+pointer type in the signature of an override; bodies and
+default values are still linted. A light unit is one commit,
+tests and port together.
+
+Swift-Port: migration-tools kind=tool
+
+2026-11-27: Don't extract the word at the cursor on every
+refresh (#851)
+
+The focused session found the word at the cursor each time
+its text view refreshed in order to offer its man page in
+the Touch Bar, which most Macs don't have. Limit it to twice
+a second.  2026-11-27: Release executed tokens when a
+session goes quiet (#844)
+
+The token queue frees consumed token arrays in batches of
+16. A session that stopped producing output kept its last
+partial batch until it had more output. Also flush the batch
+when the queue drains.  2026-11-27: Don't move session
+content down when the restart offer is suppressed
+
+When a session ended, its content was moved to the bottom of
+the screen to keep it out from under the restart
+announcement, even when the user had suppressed that
+announcement. The text and the Session Ended line jumped to
+the bottom of the window for no reason. Now the content is
+moved only when the announcement is actually shown.
+
+Also make VT100Grid's compactLineDump print image cells as I
+instead of their raw image code, which could be a newline
+and made tests order-dependent.
+
+Issue 13246
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-11-27: Use General.OK and General.Cancel in the tab
+content editor
+
+The editor's buttons had their own TabContentEditor.OK and
+TabContentEditor.Cancel keys, which duplicated the shared
+button labels and failed
+LocalizationHygieneTests.testNoStrayOKCancelButtonKeys.
+Switch to the shared keys and remove the stray entries from
+the catalog.
+
+2026-11-27: Fix pidinfo crash reading git state output
+
+The git state fetcher wrapped the pipe's read descriptor in
+a second NSFileHandle with closeOnDealloc:YES, so the
+descriptor was closed twice. pidinfo runs these blocks on a
+concurrent queue, so the second close could hit a descriptor
+another block had just opened, making that block's
+readDataToEndOfFile raise and abort the XPC service.
+
+Read from the pipe's own handle, use the non-throwing
+readDataToEndOfFileAndReturnError:, and read before waiting
+for the child so large output can't deadlock on a full pipe.
+Issue 13250.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-11-27: Pause for the big-download check only when an
+inline image crosses the threshold (#841) 2026-11-27: Port
+iTermSetFindStringNotification to Swift
+
+A subclass of iTermBaseNotification carrying the find string
+that the notes tool and the AI chat input post; nothing
+subscribes today. The factory uses the receiver's class.
+-initWithString:, private before, is @objc to stay in the
+runtime, so the generated header lists it; -initPrivate on
+this class is now Swift's trapping stub, never called.  From
+Objective-C a nil string now reads as empty and a non-string
+raises at once; no caller can pass either. A delivered
+object of another class, which the base class never sends,
+is a beta assertion and is dropped.
+
+Tests: 12, passing against the Objective-C and unchanged
+after the port.  Snapshot: identical in meaning;
+-initPrivate listed as also implemented.  No thread
+assertion: no state; posts deliver on the posting thread.
+
+Swift-Port: iTermSetFindStringNotification kind=port
+
+2026-11-27: Port iTermCursorBlinkFadeCurveIcon to Swift
+
+Makes the 26x16 template images that plot a cursor blink
+fade curve in the profile settings' curve menus; the drawing
+calls are unchanged. The bridging header now imports
+iTermCursorBlinkFadeAnimator.h. The project listed the
+header in a Sources phase; the swap removes that entry too.
+
+Tests: 8, passing against the Objective-C; a broken body
+failed 4 of
+  them. Each column's stroke center and width are checked
+  against the curve.
+Snapshot: identical in meaning; -init is NSObject's,
+inherited.  No thread assertion: called while building a
+settings menu; no state.
+
+Swift-Port: iTermCursorBlinkFadeCurveIcon kind=port
+2026-11-27: Port iTermMoveTabToWindowBuiltInFunction to
+Swift
+
+Registers iterm2.move_tab_to_window(), whose tab_id defaults
+to the scope's tab ID; it moves the tab to a new window and
+gives that window's GUID, or an error coded 1 to 4. The four
+MoveTabToWindow.* strings keep their keys, values and
+comments through String(localized:). A tab ID that is not a
+string, which no caller can supply, now gives the
+no-such-tab error instead of raising.
+
+Tests: 10, passing against the Objective-C; a broken body
+failed 8 of
+  them. Codes 3 and 4 and success need real windows and are
+  not pinned.
+Snapshot: NSObject's protocol properties that clang copies
+into the
+  class's list are gone; expected.
+No thread assertion: the registry calls it wherever
+expressions run.
+
+Swift-Port: iTermMoveTabToWindowBuiltInFunction kind=port
+2026-11-27: Port iTermOpenQuicklyWindow to Swift
+
+The Open Quickly panel, named in
+iTermOpenQuicklyWindowController.xib. Its designated
+initializer adds the nonactivating-panel style and clears
+the stored hidesOnDeactivate, and it overrides key,
+deactivation, resize-time and hotkey/focus-follows-mouse
+answers. The .m moved from iTerm2Shared to iTerm2SharedARC
+first; PseudoTerminal.m dropped an unused import.
+
+Tests: 12, passing against the Objective-C; a broken body
+failed 9 of
+  them (not the class, encoding or setter pass-through
+  checks).
+Snapshot: hidesOnDeactivate gains a setter that only calls
+super and a
+  readwrite property entry; canBecomeKeyWindow lists a
+  readonly property over the same getter; expected, behavior
+  unchanged.
+No thread assertion: AppKit calls it on the main thread; no
+state.
+
+Swift-Port: iTermOpenQuicklyWindow kind=port 2026-11-27:
+Migration tools: database refresh, reserved paths, headers
+in Sources
+
+refresh.sh brings the code database and the unit
+classification up to date in one command. Each step runs
+only after the one before succeeded, it stops if a file the
+build reads changed meanwhile, and a failed run leaves no
+new-looking results. refresh.sh --status says whether the
+database matches the checkout.
+
+reserved.md lists paths that are not to be ported; the
+classifier prints "reserved" for units under them. The first
+is sources/Settings/, which is being reworked outside the
+migration.
+
+pbxproj_swap.py now removes a header whose build file the
+project lists in a Sources phase, and refuses a header that
+carries build settings.
+
+Swift-Port: migration-tools kind=tool
+
+2026-11-26: Port iTermVariableScope(Global) to Swift
+
++globalsScope makes a new scope over the app's global
+variables; four properties read and write the pid, host
+name, theme and bundle path variables. The getters now
+return nil for a value of another class instead of that
+object, which no caller can see (nothing calls them). Eight
+files that already import the Swift header drop the header;
+two import the Swift header in its place.  traps.md gains an
+entry for the category's property copies.
+
+Tests: 6, passing against the Objective-C; a broken body
+failed 4 of the
+  5 that existed unchanged then.
+Snapshot: accessors, encodings and conformance unchanged;
+the property
+  entries lose NSObject's copies, String ones read copy, not
+  strong; expected, behavior unchanged.
+No thread assertion: reads and writes the receiver's
+variables, as before.
+
+Swift-Port: iTermVariableScope(Global) kind=port
+
+2026-11-26: Port iTermOpenQuicklyTableView to Swift
+
+The Open Quickly window's table, named in
+iTermOpenQuicklyWindowController.xib: it refuses first
+responder, and an unmodified down arrow on the last row or
+up arrow on the first row wraps the selection. The .m was
+first moved from iTerm2Shared to iTerm2SharedARC. The class
+declares no initializer, so -initWithFrame: and
+-initWithCoder: are inherited; a test loads the real nib.
+The first-responder test fails if the class answers YES, but
+cannot tell the override from NSTableView's own NO for a
+table with no window.
+
+Tests: 11, passing against the Objective-C; the broken
+bodies failed 3
+  of them.
+Snapshot: override var lists a readonly
+acceptsFirstResponder over the
+  same getter; expected, behavior unchanged.
+No thread assertion: AppKit sends both on the main thread;
+no state of
+  its own.
+
+Swift-Port: iTermOpenQuicklyTableView kind=port
+
+2026-11-26: Port
+iTermSetStatusBarComponentUnreadCountBuiltInFunction to
+Swift
+
+Registers
+iterm2.set_status_bar_component_unread_count(identifier:count:),
+which sets a status bar component's unread count for every
+session and completes with nothing. The runtime name,
++registerBuiltInFunction (sent by iTermBuiltInFunctions) and
++setCount:forIdentifier:completion: are kept as overridable
+class methods; the completion stays escaping so an override
+may finish later. The bridging header now imports
+iTermStatusBarUnreadCountController.h.
+
+Tests: 8, passing against the Objective-C; a broken body
+failed 1 of the
+  3 unchanged since that run (the other 5 use helpers
+  rewritten afterwards).
+Snapshot: NSObject's protocol properties that clang copies
+into the
+  class's list are gone (expected); -init is NSObject's,
+  inherited.
+No thread assertion: the registry calls it wherever
+expressions are
+  evaluated.
+
+Swift-Port:
+iTermSetStatusBarComponentUnreadCountBuiltInFunction
+kind=port
+
+2026-11-26: Port NSAlert(iTerm) to Swift
+
+-runSheetModalForWindow: activates the app, begins the alert
+as a sheet and runs a modal session that the sheet's
+completion stops, or that
+iTermRunModalForWindowAbortingIfParentCloses aborts when the
+parent closes; the bridging header now imports
+iTermModalSheetRunner.h for it. Running it would put a sheet
+on screen, so the new tests pin the selector, encoding and
+Swift name; NSAlert_iTermTests runs the body behind the
+onscreen gate (not enabled here).
+
+Tests: 3, passing against the Objective-C; a broken body
+failed 0 of them.  Snapshot: identical for NSAlert.  No
+thread assertion: AppKit already requires the main thread
+for the sheet.
+
+Swift-Port: NSAlert(iTerm) kind=port
+
+2026-11-26: Port NSResponder(iTerm) to Swift
+
+Default answers that responders override: no scroll wheel
+momentum events, a momentum handler that does nothing, not a
+terminal responder, and a preferred first responder check
+that a text view hands to any delegate that responds to it,
+responder or not. The header's second category only declared
+-toggleTriggerEnabled:, which PseudoTerminal and
+iTermApplicationDelegate implement and name with @selector
+in their own files, so it goes with the header.
+
+Tests: 10, passing against the Objective-C; a broken body
+failed 7 of them.  Snapshot: identical for NSResponder.  No
+thread assertion: returns constants or asks the delegate,
+reads no state.
+
+Swift-Port: NSResponder(iTerm) kind=port
+
 2026-11-26: Look up the no-color button's image from the
 receiver's class
 
