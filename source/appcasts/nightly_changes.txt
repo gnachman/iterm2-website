@@ -1,3 +1,690 @@
+2026-11-28: Make a browser session follow its profile after
+switching profiles
+
+A browser session read its zoom, triggers and Instant Replay
+setting through an observer fixed to one GUID in one profile
+model, so after Edit Session > Use Selected Profile or
+Change Profile it kept the old values and heard no edits.
+Those settings now come from an observer of the session's
+own profile, which the session tells whenever it stores a
+profile. The browser user state shared by all sessions
+(extensions) keeps the GUID observer and mutator as before.
+The filed bug about deletion was false and is removed.
+
+Test: BrowserSessionProfileObserverTests, failing before the
+fix and passing after.
+
+Swift-Port: browser-observes-session-profile kind=fix
+
+2026-11-28: Pin what a profile observer reports after its
+profile is removed
+
+When a change notification arrives for a profile the model
+no longer has, iTermProfilePreferenceObserver reads each
+key's default, so an observer whose last value differs is
+told the value changed to the default, or to nil for a key
+with no default. These tests pin that. They pass with the
+observer as it was before the fix for the crash on a missing
+profile and as it is now, so that fix did not change this.
+
+Swift-Port: iTermProfilePreferenceObserver kind=test
+
+2026-11-28: Port iTermTruncatedQuotedRecognizer to Swift
+
+A CoreParse quoted-string recognizer that also accepts a
+string with no end quote, for the function call suggester.
+The scan uses NSString with literal search and NSRange, as
+CFStringFindWithOptions did. The factories use self.init, so
+the CoreParse initializer is required here. A nil token
+string, which crashed in CF, stops with it_fatalError.
+
+Tests: 14, passing against the Objective-C and unchanged
+after the port;
+  13 failed under 25 one-line changes to the class.
+Snapshot: identical in meaning; inherited initializers
+listed as
+  implemented.
+Nullability: the factory arguments are optional, as
+CoreParse allows.  No thread assertion: state written before
+the tokenizer gets it.
+
+Swift-Port: iTermTruncatedQuotedRecognizer kind=port
+2026-11-28: Port iTermSwiftyStringRecognizer to Swift
+
+The recognizer for "..." strings with \(...) interpolations,
+and its token. Nothing ever set the token's truncated, so
+the suggester's truncated_interpolation branch is dead; kept
+and filed in bugs/.  hasPrefix stays on NSString, which is
+false for an empty start quote.  Every inherited initializer
+is declared, so none becomes a trap.
+
+Tests: 14, passing against the Objective-C and unchanged
+after the port;
+  8 failed under 15 one-line changes to the class.
+Snapshot: identical in meaning; ivars became Swift storage;
+inherited
+  initializers listed as implemented.
+Nullability: the quotes and name are optional, as CoreParse
+allows.  No thread assertion: state written before the
+tokenizer gets it.
+
+Swift-Port: iTermSwiftyStringRecognizer kind=port
+2026-11-28: Fail a script's run_tmux_command at once when
+tmux will never answer
+
+The command was dropped silently after detach, its callback
+was never run when the connection ended (by %exit, Force
+Detach, ssh dropping, the gateway session closing, or an
+abort), and a pane left open after detach sent it to no
+gateway, so the script waited for the generic timeout. A
+gateway flag, used only by run_tmux_command, now runs the
+callback once with nil output in each case, and the script
+gets the existing "tmux error". Other commands are
+unchanged.
+
+Test: PTYSessionRunTmuxCommandMethodTests, the nine tests of
+commands tmux will never answer, failing before the fix and
+passing after.
+
+Swift-Port:
+2-wrong-behavior-run-tmux-command-never-completes-after-detach-or-disconnect
+kind=fix 2026-11-28: Make the execution permit tests assert
+only what their waits establish
+
+testSessionWaitsForAPermitAndRunsWhenOneFrees waited for b's
+ten tokens, then checked a's at once, but a can spend longer
+than a time slice in its first token and then hands b the
+permit with tokens left; on a busy machine a had not
+finished when the test looked. It now waits for both.  In
+the join test b now gets in line during the join, since a
+waiter in line when a's first token ends is owed the permit
+after a long token; a holder-level test with a fixed clock
+covers a waiter already in line at the join. The
+freed-session tests now wait for deinit to give up the
+permit or the place in line instead of checking when a weak
+reference reads nil. No assertion or case was dropped.
+
+Swift-Port: flaky-tests-under-load kind=test 2026-11-28:
+Stop reading past a long client path on the scripting API
+socket
+
+The accept loop of the scripting API socket and the SSH
+secret server accepted into a 16-byte struct sockaddr, which
+holds only 14 bytes of a Unix-domain path, and passed it by
+value to a factory that read sun_path up to a NUL byte, past
+the copy when the client was bound to a path of 14 bytes or
+more. Accept into a sockaddr_storage and pass a pointer and
+the reported length; the path is read only within the valid
+bytes.
+
+Test: testAcceptLoopReportsTheWholePathOfABoundClient ends
+in an ASan stack-buffer-overflow report before the fix and
+passes after; it fails with a 14-byte path if the accept
+buffer is 16 bytes again.
+
+Swift-Port:
+3-latent-api-socket-reads-past-a-truncated-client-address
+kind=fix 2026-11-28: Show kitty graphics images that a
+program names by number
+
+A single-chunk a=T, or an a=p, that named its image by
+number (I=) and gave no id was not displayed and got no
+reply, or showed an older id-less image instead: the display
+looked only at i=, which is 0, and fell back to the last
+id-less image. The display now uses the newest image with
+that number, as kitty does, and replies i=<id>,I=<number>,
+or ENOENT. Display replies now write their keys in kitty's
+fixed order, i, I, p.
+
+Test: KittyProtocolRobustnessTests, the six tests under
+"Images named by number", failing before the fix and passing
+after.
+
+Swift-Port:
+2-wrong-behavior-kitty-image-named-by-number-is-not-displayed
+kind=fix 2026-11-28: Fix a crash or endless wait on a
+WebSocket frame with a bad 64-bit length
+
+A scripting API client could send a frame whose 64-bit
+payload length has its top bit set, which RFC 6455 section
+5.2 forbids. Stored in a signed NSInteger, it read as
+negative: -1 to -14 passed the builder's bounds check and
+led to a copy of a huge length; more negative values made
+the connection wait for ever, buffering all data. The parser
+now rejects such a length, and the builder reports a frame
+rejected with data remaining as a protocol error, so the
+connection is closed.
+
+Test: iTermWebSocketFrameLengthTests, failing before the fix
+and passing after; two guards pin that large allowed lengths
+are still waited for.
+
+Swift-Port: 1-crash-websocket-frame-with-negative-length
+kind=fix 2026-11-28: Return to the user's shell after Cancel
+in the dotfile install step
+
+Cancel during the Internet-Free install's dotfile step typed
+nothing, so the helper sh stayed inside the if statement and
+its here-document, and a new install's discovery went into
+the here-document and waited forever. The step now has a
+helper state of its own: Cancel types Control-U, a line
+ending the here-document and a lone ")", a syntax error that
+makes sh discard the whole statement unrun, so the dotfile
+is untouched, then waits for the helper to be idle and exits
+it. Once fi is typed the helper counts as idle.
+
+Test:
+ShellIntegrationOfflineTcshFromZshInstallerTests/testCancelAfterTheDotfileSourceLineLeavesTheDotfileAndExitsTheHelper
+and five more, failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-shell-integration-cancel-leaves-helper-in-here-document
+kind=fix 2026-11-28: Fix a session ignoring a color added in
+Settings after a program reset it
+
+When a program set a color the profile lacked (a tab color
+with OSC 6, a cursor color with OSC 12) and then reset it,
+the color was removed from the session's profile but stayed
+marked as overridden: the check compared two missing values
+with isEqual:, which answers NO for nil. A color later added
+to the profile in Settings then never reached that session.
+A key missing from both profiles now counts as equal, so the
+session follows the profile for it again.
+
+Test: ColorRemovedByResetOverrideTests, two failing before
+the fix and passing after; two guards (a session's own
+removal, a program's color).
+
+Swift-Port:
+2-wrong-behavior-color-removed-by-reset-stays-overridden
+kind=fix 2026-11-28: Fix scripting API clients being
+disconnected for fragmented messages
+
+A WebSocket client may send one message as several frames
+(RFC 6455 section 5.4). The frame builder kept the first
+frame, but appending a continuation failed because
+-appendFragment: refused frames whose FIN bit was clear,
+which is every unfinished message, so iTerm2 closed the
+connection. A ping or other control frame between fragments
+also closed it. Appending now refuses only finished frames,
+and control frames that arrive during a fragmented message
+are handled at once.
+
+Test: iTermWebSocketFragmentationTests, failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-api-websocket-fragmented-message-closes-connection
+kind=fix 2026-11-28: Fix clicking a session's notification
+after its tab moved
+
+A notification remembered its session as window and tab
+indexes, so after an earlier tab or window closed or the
+tabs were reordered a click found no session (or beeped);
+one posted without a window read them as 0. Both posting
+methods now build the content, including sound, in one place
+before the permission wait, storing the stable ID (it
+survives a shell restart) of the session at the indexes,
+hidden maximized panes included.  A click reveals the
+session in a tab with that ID, or does nothing.
+
+Test: iTermNotificationControllerClickTests, failing before
+the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-notification-click-finds-session-by-stale-position
+kind=fix 2026-11-28: Fix a color edited in Settings being
+undone by a program's color reset
+
+When a program changed a color by escape sequence, the
+session remembered the profile's color so a reset could put
+it back. Editing that color in the shared profile meanwhile
+did not update the remembered color, so the reset restored
+the old one and the session stopped following the profile
+for it. A shared profile change now updates each remembered
+color that still equals the profile's old value; one the
+session set for itself (Edit Session) is kept. The tab color
+reset is fixed the same way.
+
+Test: SharedProfileEditColorBaselineTests: three fail before
+the fix and pass after; the fourth guards the sessions own
+color.
+
+Swift-Port:
+2-wrong-behavior-settings-color-edit-undone-by-later-color-reset
+kind=fix 2026-11-28: Stop run_tmux_command after reporting
+not a tmux session
+
+The session method iterm2.run_tmux_command called its
+completion with an error for a session that is not a tmux
+integration session and then fell through to sending the
+command. A session whose tmux mode is none but which still
+had a controller would send it and complete a second time;
+no such session is known to exist. The method now returns
+after the error. Its error strings are not localized, and
+that is left as it is.
+
+Test:
+testASessionWhoseTmuxModeIsNoneSendsNothingToItsController,
+failing before the fix and passing after.
+
+Swift-Port:
+3-latent-tmux-command-script-method-continues-after-reporting-an-error
+kind=fix 2026-11-28: Port
+iTermStatusBarAutoRainbowController to Swift
+
+Picks the status bar's auto-rainbow colors: hues from 0
+toward 0.91 at a saturation and brightness set by the style
+(automatic follows the background) and tells its weak
+delegate when style or background is set.  -init and +new,
+unavailable and never called, now stop with it_fatalError.
+A style that names no case (a hand-edited profile can hold
+one) made the Objective-C read an uninitialized struct; it
+now gives no colors.
+
+Tests: 18, passing against the Objective-C and unchanged
+after the port; 15 failed under 18 one-line changes to the
+class.  Snapshot: the three parameter methods are gone (no
+selector user); otherwise identical in meaning, ivars became
+Swift storage.  No thread assertion: only two view
+controllers on the main thread use it.
+
+Swift-Port: iTermStatusBarAutoRainbowController kind=port
+2026-11-28: Move the auto-rainbow style enum into
+iTermStatusBarLayout.h
+
+iTermStatusBarAutoRainbowStyle is the type of a property of
+the status bar's advanced configuration, whose values are
+kept in profiles and archives. It moves, unchanged, from
+iTermStatusBarAutoRainbowController.h into
+iTermStatusBarLayout.h, which then no longer imports the
+controller's header, so that the controller can move to
+Swift while the enum stays in Objective-C. The controller's
+header imports iTermStatusBarLayout.h, and
+iTermStatusBarSetupDestinationCollectionViewController.m,
+which saw the controller only through
+iTermStatusBarLayout.h, imports it directly.
+
+Tests: 3, pinning the four raw values, the unsigned type and
+the stored number; passing before and after the move.
+
+Swift-Port: iTermStatusBarAutoRainbowController kind=extract
+2026-11-28: Port iTermAltScreenMouseScrollInferrer to Swift
+
+Guesses that a user in the alternate screen is scrolling
+with the wheel in vain: a vertical scroll and then an arrow
+key the same way (either vertical arrow after scrolling
+down). It tells PTYMouseHandler, its owner and weak
+delegate, when that starts (once per life) and stops. Events
+are NSEvent?  (unannotated header; a nil event has no keys
+and no deltas, as before); arrowKeyInEvent: and setState:
+keep their selectors and encodings.
+
+Tests: 27, passing against the Objective-C and unchanged
+after the port; 20 failed under 15 one-line changes to the
+class.  Snapshot: identical in meaning; ivars became Swift
+storage; -init is Swift's inherited initializer.  No thread
+assertion: only PTYMouseHandler's AppKit event paths call
+it.
+
+Swift-Port: iTermAltScreenMouseScrollInferrer kind=port
+2026-11-28: Make the alt screen scroll inferrer's delegate
+weak
+
+iTermAltScreenMouseScrollInferrer's delegate was assign. Its
+one owner, PTYMouseHandler, is also its delegate and
+outlives it, so the pointer cannot dangle today; this
+removes the latent hazard and lets the class move to Swift,
+where it is declared weak. Not visible to users, so no
+release note. iTerm2Shared already builds with -fobjc-weak.
+
+Tests: 3. Before the change the attribute test and the
+teardown test failed (no W; a delegate being deallocated was
+told [true, false]); the reads-nil test was not run before,
+since it would touch freed memory.
+
+Swift-Port: iTermAltScreenMouseScrollInferrer kind=fix
+2026-11-28: Share a < in a tip of the day as written
+
+-[iTermTip attributedString], which the tip window gives the
+sharing picker, escaped a tip's title and body for HTML by
+replacing < with &lt; and then & with &amp;. The & of each
+&lt; was escaped again, so the text shared from a tip would
+have contained the four characters &lt; for each <. No tip
+contains < today. The & is now replaced first, then the <.
+iTermTip.h joins the Swift bridging header so that the test
+is in Swift.
+
+Test: iTermTipAttributedStringTests, failing before the fix
+and passing after.
+
+Swift-Port: 3-latent-tip-of-the-day-double-escapes-less-than
+kind=fix 2026-11-28: Fix a chunked kitty image with a=T on
+every chunk being shown twice
+
+When the final chunk of a chunked transmit-and-display
+arrives, the image is displayed with the first chunk's
+display keys and the program gets its reply. If the final
+chunk repeated a=T, the command handler then displayed it
+again and replied again; after an abandoned chunked a=T, it
+displayed the abandoned image's keys instead of the new
+image. It now displays the final chunk's keys only when no
+display has happened yet.
+
+Test: KittyProtocolRobustnessTests (a=T on every chunk, also
+with q=2, a=T after an abandoned chunked one), failing
+before and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-chunked-transmit-and-display-shows-image-twice
+kind=fix 2026-11-28: Fix the L*a*b* conversion of colors
+swapping green and blue
+
+-[NSColor labColor] passed the blue component as green and
+green as blue, so every L*a*b* value was that of a different
+color. Suggested trigger highlight colors were kept far from
+the wrong lightness of a green or blue background, and the
+guess at the most similar color preset measured distances in
+the wrong space. The components are now passed in order.
+
+Test: NSColorLabColorTests and the green-background test in
+iTermColorSuggesterTests, failing before the fix and passing
+after.
+
+Swift-Port: 2-wrong-behavior-lab-color-swaps-green-and-blue
+kind=fix 2026-11-28: Fix DCH, ICH and ECH doing nothing
+right after printing in the last column
+
+After a character is printed in the last column, iTerm2
+holds the cursor one past the right edge until the next
+character wraps. Delete, Insert and Erase Character returned
+early in that state. As in xterm, they now act on the last
+column and cancel the pending wrap, so the next character
+lands in the last column; DCH and ICH still do nothing
+outside the margins. A wrap pending at a right margin left
+of the last column is filed separately.
+
+Test: EditingWithPendingWrapTests, failing before the fix
+and passing after; the outside-margin and no-wrap-pending
+tests are guards.
+
+Swift-Port:
+2-wrong-behavior-dch-and-ech-do-nothing-when-a-wrap-is-pending
+kind=fix 2026-11-28: Keep every internal notification
+subscription an object makes
+
+Each subscription stored its observer's remover as an
+associated object of the owner under one key, so a second
+subscription by the same owner, to any notification class,
+freed the first remover and silently ended the first
+subscription. The association now holds an array of
+removers, one per subscription, released with the owner
+(Yes, store a list).
+
+Test: iTermBaseNotificationSubscriptionTests, three tests
+failing before the fix and passing after. Two pass on the
+unfixed code too: the no-delivery test guards against a fix
+that keeps the owner alive, and the sentinel test (every
+observer removed on dealloc) against one that leaks
+observers; it fails when the removers go in a static array.
+
+Swift-Port:
+3-latent-second-notification-subscription-cancels-first
+kind=fix 2026-11-28: Fix AppleScript errors for use
+underline color and read-only properties
+
+Nothing implemented the session property use underline
+color, so a script reading or setting it got AppleEvent
+handler failed; it now reads and writes the session's
+profile setting. Eleven properties declared read-write had
+no setter (current window, a window's current tab, a tab's
+title, a session's contents and others) and are now
+read-only, so a set gives Cocoa's Can't set error.
+
+Test: AppleScriptDictionaryAccessTests and
+BindingTests.testScriptingDefinition, failing before the fix
+and passing after.
+
+Swift-Port:
+2-wrong-behavior-applescript-dictionary-lists-unimplemented-properties
+kind=fix 2026-11-28: Parse a nil interpolated string as the
+Nil expression
+
+The parser turned a nil interpolated string (semantic
+history's script in a profile where it was never edited)
+into a string expression holding nil.  It evaluated to no
+value, but -string and -description assert that a string
+expression holds a string, so logging or printing it
+aborted. The parser now returns the Nil expression for a nil
+string, which evaluates the same way and describes itself as
+<Expr nil>.
+
+Test: testParsedInterpolatedStringOfNilIsTheNilExpression
+and
+testParsedInterpolatedStringOfNilWithEscapingIsTheNilExpression,
+failing before the fix and passing after.
+
+Swift-Port:
+3-latent-parsed-expression-string-aborts-for-nil-string
+kind=fix 2026-11-28: Fix the fn key always reading as up on
+Intel Macs
+
+iTermApplication stored the fn key state as the masked
+modifier flags in a BOOL. The flag is bit 23, and on Intel,
+where BOOL is a signed char, only the low byte is kept, so
+the state was always NO there: the Keys settings never
+highlighted fn, fn set to act as Hyper, Super or Meta was
+never reported to programs, and a remapped fn did nothing
+when modifiers are remapped without the event tap. The store
+now compares with zero.
+
+Test: iTermApplicationFunctionKeyStateTests passes on Apple
+silicon before and after; on Intel it would fail before. The
+failing evidence, accepted by the owner, is the x86_64 code
+of the expression: a constant zero store before the fix and
+a bit test after.
+
+Swift-Port:
+2-wrong-behavior-fn-key-state-always-off-on-intel kind=fix
+2026-11-28: Fix a crash when a script sets a negative status
+bar unread count
+
+iterm2.set_status_bar_component_unread_count, as a function
+and as a session method, passed any count to the status bar,
+whose badge asserts that it is not negative; the count was
+kept, so later rebuilds crashed again. Both entry points now
+reject a negative count with a localized error, domain
+com.iterm2.set-status-bar-component-unread-count and code 1,
+and leave the count unchanged. The port's characterization
+test expected -3 to be stored; it now expects it to be
+rejected.
+
+Test:
+iTermSetStatusBarComponentUnreadCountBuiltInFunctionTests
+and SessionStatusBarUnreadCountTests, failing before the fix
+and passing after.
+
+Swift-Port: 1-crash-negative-unread-count-from-script
+kind=fix 2026-11-28: Port iTermInProcessAPIConnection to
+Swift
+
+The socketless connection the in-process it2 runner
+registers with the API server. The owner makes it on the it2
+command's queue and the server calls it from its own queues;
+its state is set before registration and only read
+afterwards. The key, the response handler and the handler's
+data are optional, as the Objective-C stored and forwarded
+nil. -init traps.  The bridging header gains
+iTermWebSocketConnection.h for the protocol.
+
+Tests: 22, passing against the Objective-C and unchanged
+after the port;
+  12 failed under one-line changes to the class.
+Snapshot: passes; NSObject protocol property copies gone,
+ivars are Swift
+  storage.
+No thread assertion: called from the it2 queue and the
+server's queues.
+
+Swift-Port: iTermInProcessAPIConnection kind=port
+2026-11-28: Fix a crash after deleting the profile of an
+open browser session
+
+A browser session reads its settings through
+iTermProfilePreferenceObserver, which looked its profile up
+by GUID and stopped the app when the profile was gone, as
+after deleting it in Settings; the crash came at the next
+read, such as a trigger matching a page. The accessors now
+pass the missing profile on as nil and read the defaults, as
+value(for:) did, which now reads the same way. This is the
+one file under sources/Settings/ the owner let this fix
+change; the migration documents now record it as landed.
+
+Test: ProfilePreferenceObserverMissingProfileTests, five
+tests, each crashing the test host before the fix and
+passing after.
+
+Swift-Port:
+1-crash-profile-preference-observer-traps-on-missing-profile
+kind=fix 2026-11-28: Fix kitty image replies to chunked
+transmissions naming image 0
+
+Only the first chunk of a chunked kitty graphics
+transmission carries the image id, image number and quiet
+flag. The reply to the final chunk was built from the final
+chunk's keys, so it said i=0 and ignored the first chunk's
+q=, whether the image was stored, too large or undecodable.
+It now uses the first chunk's keys, with a nonzero q= on the
+final chunk taking precedence. A chunked
+transmit-and-display now gets a single reply.
+
+Test: KittyProtocolRobustnessTests: seven chunked-reply
+tests seen failing on the unfixed code and three on the
+first round of the fix, all passing after; guards for
+single-chunk replies, repeated keys, q= on the final chunk
+and the reply to the next command.
+
+Swift-Port:
+2-wrong-behavior-kitty-oversize-reply-has-wrong-id-and-ignores-quiet
+kind=fix 2026-11-28: Fix a color reset after a profile
+switch restoring the old profile's color
+
+When a program changes a color with an escape sequence, the
+session saves the profile's color so that a reset (OSC 110
+and the like, or clearing the tab color) can put it back.
+Switching the session to another profile, or repairing a
+restored session's missing profile, left those saved colors
+in place, so a later reset wrote the previous profile's
+color. Both paths now forget the saved colors, so a reset
+gives the new profile's color.
+
+Test: ProfileSwitchColorBaselineTests (cursor reset, tab
+color clear and color pop after a switch, cursor reset after
+a repair), failing before the fix and passing after; the
+switch-and-back test is a guard.
+
+Swift-Port:
+2-wrong-behavior-color-reset-restores-previous-profiles-color
+kind=fix 2026-11-28: Port iTermWindowSizeView to Swift
+
+The overlay showing a window's size in columns and rows (80
+25, not localized) and an optional detail line during a live
+resize. -init, -initWithFrame: and -initWithCoder: were
+NS_UNAVAILABLE with no caller; they now trap instead of
+making a view with no subviews. The layout keeps
+NSInsetRect, which standardizes a negative-size rectangle
+where CGRect.insetBy returns the null rectangle.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port; 12 failed under one-line changes to the
+class.  Snapshot: identical in meaning; ivars became Swift
+storage.  No thread assertion: only window and tab delegate
+callbacks on the main thread reach it.
+
+Swift-Port: iTermWindowSizeView kind=port 2026-11-28: Port
+iTermUnreadCountView to Swift
+
+The status bar container's unread-count badge: a nonzero
+count builds a new bubble (a CAShapeLayer rounded rectangle
+around a white label with the count from a decimal
+NSNumberFormatter) and the badge takes its size; zero hides
+the badge and keeps the old bubble. -init is a convenience
+initializer over the inherited -initWithFrame:; a negative
+count asserts.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port; 12 failed under one-line changes to the
+class.  Snapshot: identical in meaning; wantsDefaultClipping
+is listed as a readonly property over its getter; ivars
+became Swift storage.  No thread assertion: only the status
+bar on the main thread sets it.
+
+Swift-Port: iTermUnreadCountView kind=port 2026-11-28: Port
+iTermLogoGenerator to Swift
+
+Draws Open Quickly's small terminal logo from four colors
+and caches it for the process by colors quantized to
+sixteenths. It was compiled without ARC, so the .m moves to
+iTerm2SharedARC first; its -dealloc only released the four
+colors. Colors and the result are optional (unannotated
+header). A nil text color or a missing Helvetica Neue font,
+which no caller can reach, raised from a dictionary literal
+with no @try on the path, and now stops with it_fatalError.
+
+Tests: 17, passing against the Objective-C and unchanged
+after the port; 12 failed under one-line changes to the
+class.  Snapshot: fails on -dealloc and the unused private
+-keyForColor:, -cacheKey.  No thread assertion: Open Quickly
+uses it on the main thread.
+
+Swift-Port: iTermLogoGenerator kind=port 2026-11-28: Port
+iTermUnobtrusiveMessage to Swift
+
+The banner a session view slides in from its top right
+corner: a label in a visual effect view, sized to the
+message. -init, -initWithFrame: and -initWithCoder: stay
+unavailable to callers and call super, so a view made or
+decoded that way is still an empty view with a zero
+duration, as with NSView's (duration is 0 unless
+init(message:) sets 1). Tests replace the animation helpers
+to reach the slide out and completion; only the real passage
+of time is not pinned.
+
+Tests: 16, passing against the Objective-C and unchanged
+after the port; 12 failed under one-line changes to the
+class.  Snapshot: identical in meaning; ivars became Swift
+storage.  No thread assertion: its one user, SessionView,
+runs on the main thread.
+
+Swift-Port: iTermUnobtrusiveMessage kind=port 2026-11-28:
+Migration docs: bugs found and decided, and rules settled
+
+Bug files for what the night's fixes and reviews turned up,
+with the owner's decisions on the long OSC bug, the light
+and dark toggle, the kitty replies and three differences
+from xterm. The light path's thread condition also accepts
+state written once before publication; the extract kind
+covers moving a declaration out of a header a port deletes;
+MovingAverage and iTermImageCache are on hot paths.
+
+2026-11-28: Report No such tab when move_tab_to_window gets
+an unknown tab ID
+
+The nil check tested the tab ID string instead of the
+looked-up tab, so a bad ID fell through and reported Tab has
+no window.
+
+2026-11-28: Prefer unmodified keys when synthesizing a key
+press for a character
+
+The character-to-keystroke reverse map only preferred fewer
+modifiers when both candidates had the same key code, so on
+layouts where another key produces "/" with Shift, that key
+replaced the plain slash key.  Text typed in iTerm2 Buddy
+was then injected as a Shift combo, which apps reading raw
+keys (Claude Code) dropped. Rank candidates by keypad versus
+main keyboard, then modifier count, regardless of key code.
+
 2026-11-27: Create the double-width glyph context only when
 it is needed
 
