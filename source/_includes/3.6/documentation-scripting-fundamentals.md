@@ -167,7 +167,7 @@ contexts. See the section **Following Context References**, below.
 
 ### Arithmetic expressions
 
-*Note: Arithmetic, comparison, logical, and ternary expressions require iTerm2 version 3.6.8 or later.*
+*Note: Arithmetic, comparison, logical, and ternary expressions require iTerm2 version 3.7.0 or later.*
 
 You can perform arithmetic with the following operators:
 
