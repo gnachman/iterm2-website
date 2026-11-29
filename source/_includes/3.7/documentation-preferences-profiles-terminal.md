@@ -44,7 +44,7 @@ When enabled, a horizontal scroll gesture will never send arrow keys when altern
 When enabled, mouse movements or clicks will be reported only when in an interactive application.
 
 #### Terminal may report window title
-Programs running in a terminal may send an escape code to request the current window title. You may disable this feature by enabling this option. It should be disabled if you're communicating with an untrusted party, as there are possible injection attacks.
+Programs running in a terminal may send an escape code to request the current window title. When this option is enabled, iTerm2 answers such requests; when it is disabled, it doesn’t. It should be disabled if you're communicating with an untrusted party, as there are possible injection attacks.
 
 #### Terminal may change cursor blink
 If enabled apps running in the terminal can cause the cursor to start or stop blinking with a control sequence.
@@ -66,6 +66,9 @@ Paste bracketing is a feature that can be enabled by an app running in iTerm2 by
 
 #### Silence bell
 If selected, the bell (control-G) will not make an audible sound.
+
+#### Bell sound
+Chooses the sound the bell plays. The default, *System Alert Sound*, is your Mac’s alert sound. The menu also lists the sounds installed in the Sounds folders (`~/Library/Sounds`, `/Library/Sounds`, `/Network/Library/Sounds`, and `/System/Library/Sounds`), and *Other…* lets you pick any audio file. The sound plays when you choose it so you can hear it. Giving a profile its own bell sound makes its sessions’ bells easy to tell apart. If the chosen file is later missing or can’t be played, the menu marks it with a warning and the bell plays the system alert sound instead. This is disabled when *Silence bell* is on.
 
 #### Flash visual bell
 If selected, a bell graphic will be flashed when the bell character is received.
@@ -89,8 +92,9 @@ Found in the *Filter Alerts* panel. When enabled, this profile's alerts (such as
 You have the following options:
 
  * `Set locale environment variables automatically` - If enabled, LANG and LC_CTYPE environment variables will be set based on your machine's language settings.
- * `Do not set locale environment variables` - LANG and LC_CTYPE will be unset.
- * `Use custom locale...` - Lets you specify the locale variables you wish to use. You will be limited to those that are supported by your Mac.
+ * `Do not set locale environment variables` - iTerm2 doesn't set LANG or LC_CTYPE; whatever values the session would otherwise inherit are left alone.
+ * `Use custom locale…` - Lets you specify the locale you wish to use; it is assigned to LANG. You will be limited to those that are supported by your Mac.
+ * `Use “POSIX” locale (LC_CTYPE=encoding)` - Sets only LC_CTYPE, to the profile’s character encoding (for example, `UTF-8`), and doesn't set LANG.
 
 The current locale is shown beneath this setting.
 
@@ -101,10 +105,13 @@ If you have <a href="documentation-shell-integration.html">Shell Integration</a>
 If you have <a href="documentation-shell-integration.html">Shell Integration</a> and this setting is selected then a blue or red arrow appears next to each shell prompt. Turn this off to hide the arrow.
 
 #### Show offscreen command line at top of session
-When the session shows part of a command's output but the command is above the top of the screen, the command can be shown in a box  at the top when this is enabled.
+When the session shows part of a command's output but the command is above the top of the screen, the command can be shown in a box at the top when this is enabled.
+
+#### …even for the currently running command
+When enabled, the offscreen command line is shown even while that command is still running (except in alternate screen mode, as when a full-screen app is running). Otherwise it is shown only for commands that have finished. Off by default.
 
 #### Click on a path in a shell prompt to open Navigator
 If enabled and your shell prompt contains something directory-like (for example, `/Users/george% `) then clicking on that directory opens a Navigator window that lets you browse the file system.
 
-#### Send newline rather than carriage return to terminal commands
+#### Send \n rather than \r to terminate commands
 Some obscure or ancient systems expect newlines as line terminators. Unfortunately there is no way to detect this automatically. If tmux integration simply hangs for you on certain hosts, enabling this setting may fix it.

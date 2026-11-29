@@ -17,7 +17,7 @@ iTerm2 allows you to divide a tab into many rectangular "panes", each of which i
 iTerm2 offers a special terminal window that is always available with a single keystroke. This window is called the "hotkey window" and is most commonly used for occasional administrative tasks. It is described in <a href="documentation-hotkey.html">Hotkeys</a>.
 
 #### Swap Cmd and Option
-iTerm2 allows you to remap modifiers. You have separate control over left and right command and option keys. One common need is to exchange cmd and option. To do this, go to Settings > Keys. Set Left option key to Left command key and Left command key to Left option key (and do the same for Right command and Right option if you please). You can add exceptions if you don't want certain combinations to be remapped (for example, cmd-tab) by adding a new global shortcut with the action "Do Not Remap" and the keystroke of the (unremapped) key you wish to keep unaffected by modifier remapping.
+iTerm2 allows you to remap modifiers. You have separate control over left and right command and option keys. One common need is to exchange cmd and option. To do this, go to Settings > Keys. Set Left option key to Left command key and Left command key to Left option key (and do the same for Right command and Right option if you please). You can add exceptions if you don't want certain combinations to be remapped (for example, cmd-tab) by adding a new global shortcut with the action “Do Not Remap Modifiers” and the keystroke of the (unremapped) key you wish to keep unaffected by modifier remapping.
 
 #### Save Mark/Jump to Mark
 You can mark a location in a session with cmd-shift-M and then jump back to it with cmd-shift-J. This is useful, for instance, if you suspend your editor to compile a program and it emits errors. You can save a mark at that point and then return to your editor to fix the errors. As you work, you can jump back to the compilation errors with cmd-shift-J.
@@ -97,13 +97,13 @@ You can automatically change the current session's profile using <a href="docume
 iTerm2 can display images inline, including animated GIFs. The easiest way to use this feature is to install <a href="documentation-utilities.html">Shell Integration and Utilities</a>, which adds an `imgcat` script.
 
 #### Undo Close
-If you accidentally close a session, you get five seconds (by default; configurable in Settings > Profiles > Session) to undo it by pressing Cmd-Z.
+If you accidentally close a session, you get five seconds (by default; configurable in Settings > Profiles > Session) to undo it with Shell > Undo Close (Cmd-Shift-T).
 
 #### Shell Integration
 Shell Integration is a feature exclusive to iTerm2 that uses knowledge about your shell prompt to help you navigate from one shell prompt to another, record your command history, suggest most used directories, helps you re-run commands, download files from remote hosts with a click, upload files to remote hosts with drag and drop, and more. See the <a href="documentation-shell-integration.html">Shell Integration</a> documentation for all the details.
 
 #### Password Manager
-iTerm2 can save your passwords in the Keychain. Use the Window > Password Manager menu item to open the password manager and enter your passwords.
+iTerm2 can save your passwords in the Keychain or use your existing password manager, such as 1Password. Use the Window > Password Manager menu item to open the password manager and enter your passwords. See <a href="documentation-password-manager.html">Password Manager</a> for details.
 
 #### Timestamps
 Toggle View > Show Timestamps to indicate the time each line was last modified. This is useful for telling how long operations took or when a message was printed.

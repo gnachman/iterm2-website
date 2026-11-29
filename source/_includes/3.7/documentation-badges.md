@@ -34,3 +34,13 @@ printf "\e]1337;SetBadgeFormat=%s\a" \
 
 The badge's color may be set in *Settings&gt;Profiles&gt;Colors*. The font and size can be adjusted by selecting *Settings&gt;Profiles&gt;General&gt;Edit…* next to the *Badge* field.
 
+A program can also change the badge color with the `SetColors` <a href="documentation-escape-codes.html">escape sequence</a>. Giving a palette index instead of an RGB value makes the badge follow the color preset and light or dark mode. For example, this makes the badge ANSI yellow at half opacity:
+
+<pre>
+printf "\e]1337;SetColors=badge=i:3@0.5\a"
+</pre>
+
+### Session Status
+
+Because the badge can show any variable, it can show a session's <a href="documentation-session-status.html">status</a> with `\(session.status)`, or count the sessions that need you with `\(iterm2.waitingSessionCount)`.
+

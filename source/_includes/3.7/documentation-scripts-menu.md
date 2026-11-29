@@ -1,6 +1,4 @@
-If you have scripts located in `$HOME/Library/Application Support/iTerm2/Scripts` they'll be added to this menu.
-
-For backward compatibility, `$HOME/Library/Application Support/iTerm/Scripts` will be used if `$HOME/Library/Application Support/iTerm2/Scripts` does not exist.
+If you have scripts located in `$HOME/Library/Application Support/iTerm2/Scripts` they'll be added to this menu. You can use a different folder by turning on **Settings > General > Magic > Custom Python API Scripts Folder**.
 
 #### Scripts > Manage > New Python Script
 Opens a UI to help you create a new Python API script. See the [Python API](https://iterm2.com/python-api) for more information.

@@ -17,3 +17,4 @@ Profiles preferences contains the following sections:
   * <a href="documentation-preferences-profiles-session.html">Session</a>
   * <a href="documentation-preferences-profiles-keys.html">Keys</a>
   * <a href="documentation-preferences-profiles-advanced.html">Advanced</a>
+  * <a href="documentation-preferences-profiles-web.html">Web</a> (web browser profiles only)

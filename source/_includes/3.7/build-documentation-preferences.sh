@@ -13,4 +13,5 @@ cat documentation-preferences-general.md \
     documentation-preferences-profiles-advanced.md \
     documentation-preferences-keys.md \
     documentation-preferences-arrangements.md \
-    documentation-preferences-pointer.md > documentation-preferences.md
+    documentation-preferences-pointer.md \
+    documentation-preferences-shortcuts.md > documentation-preferences.md

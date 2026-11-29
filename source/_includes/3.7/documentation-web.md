@@ -27,6 +27,9 @@ If you prefer not to use browser features, you can completely hide them by setti
 - **Cmd+click** opens links in new tabs.
 - **Cmd+Shift+click** opens links in new vertical split panes.
 - **Cmd+Shift+Option+click** opens links in new horizontal split panes.
+- A browser tab’s title is the page’s title. If the page has no title, the tab shows the page’s host name, or the profile name if there is no host. Terminal-only components such as job and working directory are hidden from **Settings > Profiles > General > Title** for browser profiles.
+- **Web > Show Toolbar** toggles the toolbar (the navigation buttons and URL bar). Hide it to let the page fill the pane. **Open Location** shows it again.
+- With the Minimal theme, a browser tab’s light or dark appearance and its tint follow the page’s background color.
 
 ### Text and Selection
 
@@ -48,9 +51,8 @@ If you prefer not to use browser features, you can completely hide them by setti
 - Built-in popup blocking blocks popups not initiated by user action.
 - Simple ad blocking using WebKit content blocker rules (configure via hamburger menu → **Settings**).
 - CONNECT proxy support for proxy-based adblockers.
-- The existing password manager has been integrated. Browser passwords are stored separately from terminal passwords.
-- Password manager integration for 1Password, and LastPass will use your existing web passwords.
-- HTTP authentication challenges (Basic, Digest, and NTLM) prompt for a username and password.
+- The <a href="documentation-password-manager.html">password manager</a> works in browser sessions. Browser passwords are stored separately from terminal passwords. If you use a password manager integration (such as 1Password, LastPass, KeePassXC, Bitwarden, or Keeper), it uses your existing web passwords. Click the button that appears in a user name or password field to fill in a saved login.
+- HTTP authentication challenges (Basic, Digest, and NTLM) prompt for a user name and password. For Basic authentication, check **Remember this password** in the sign-in dialog to save the login in the browser password manager. The next time the site asks, iTerm2 signs in with it automatically if it can read the password manager without asking you to authenticate (see <a href="documentation-password-manager.html#authentication">Authentication</a>); otherwise the sign-in dialog appears and you can click **Password Manager** in it to choose the saved login. A remembered login is saved only after the site accepts it, and is listed in the password manager under the site’s address (plus its realm, if it has one), where you can view or delete it. Logins are never remembered in /dev/null mode.
 - Geolocation is supported, with permission granted or denied per site.
 
 ### Remote Access
@@ -81,6 +83,18 @@ If you prefer not to use browser features, you can completely hide them by setti
 - **Advanced Paste** available, minus some terminal-specific features.
 - **Composer** functions in browser sessions.
 
+### Python API
+
+The [Python API](https://iterm2.com/python-api) can control browser sessions:
+
+- `Session.async_load_url(url, timeout)` loads a URL.
+- `Session.async_eval_javascript(js, timeout)` runs JavaScript in the page and returns its result, so a script can read a page or fill in a form. The JavaScript is the body of an async function: it may use `await`, and it must `return` a value that can be encoded as JSON. It works only on http and https pages.
+- `Session.async_set_browser_toolbar_hidden(hidden)` hides or shows the toolbar.
+
+The first time a script loads a URL on a site, or runs JavaScript on a site, iTerm2 asks you whether to allow it, and you can have it remember your answer. Remembered answers apply to all scripts. Review or change them with **Settings > General > Magic > Manage Permissions…** on the *Browser Scripting* tab. See <a href="documentation-preferences-general.html">General Settings</a>.
+
+Because the call may wait for you to answer that prompt, `async_load_url` and `async_eval_javascript` take an optional `timeout` in seconds. It covers the time spent waiting for your answer, and for `async_eval_javascript` it also limits how long the JavaScript may run. It defaults to ten minutes; a negative value uses iTerm2’s default of 30 seconds. If it runs out, the call raises an exception and the URL isn’t loaded (or the JavaScript doesn’t run), even if you approve the prompt afterward.
+
 ### Content Management
 
 - **Reader Mode** is available in the hamburger menu.
@@ -97,7 +111,6 @@ The browser is built on WKWebView and identifies as Safari to ensure compatibili
 
 ## Limitations
 
-- **Python API** No browser-specific APIs yet. [File a feature request](https://iterm2.com/bugs) if you have ideas.
 - **Passkeys** Not supported due to Apple-imposed WKWebView restrictions.
 - **Advanced ad blocking:** Limited by Apple's resource fetching API restrictions.
 

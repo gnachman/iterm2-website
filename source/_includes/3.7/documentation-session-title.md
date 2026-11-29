@@ -4,6 +4,8 @@ Session titles are highly configurable. There are several concepts to understand
 
 This is the label that is shown in split pane title bars (if present). By default the *session title* is also the tab title. You can override this default with **Window > Edit Tab Title**.
 
+When **Settings > Appearance > Tabs > Support basic HTML tags in tab titles** is on, the tags `<b>`, `<i>`, and `<u>` are rendered as styled text in tab titles and in split pane title bars. The window title shows the text without the tags.
+
 The session title may be composed of one or more built-in elements. Alternately, it may be provided by a Python script using the <a href="/python-api/registration.html#iterm2.registration.TitleProviderRPC">Session Title Provider</a> facility.
 
 ### Elements

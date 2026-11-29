@@ -54,8 +54,6 @@ When you open a command URL, iTerm2 presents a window describing what will be
 done and lets you edit the command, directory, and ssh destination before
 choosing how to run it: in a new window, a new tab, or the current session.
 
-This handler requires macOS 11 or later.
-
 ### reveal
 
 Brings a specific session to the front, searching visible tabs, buried

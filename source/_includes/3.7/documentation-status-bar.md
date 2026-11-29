@@ -79,9 +79,13 @@ The clock component has a **Date Format** setting. It defaults to `M-DD h:mm`. S
 
 The git status component lets you configure the polling interval in seconds. It periodically runs git commands in the current directory to check its status, and this determines the time between updates. The git command is run in a sandbox that does not allow writing to the filesystem outside of `/tmp` and `/var` to avoid side-effects.
 
+On a host reached through [SSH Integration](documentation-shell-integration.html#ssh-integration), the component shows the status of the repository there by running git on that host; nothing needs to be installed on it. This also works in tmux integration panes on such a host, even without shell integration loaded in the pane. On other remote hosts, install [it2git](documentation-utilities.html) to report the status. Either way, changes are counted the same as for a repository on this Mac: every untracked file counts, conflicts are not counted as changes, and a detached HEAD shows its full commit ID.
+
 #### Interpolated String
 
 The interpolated string component has a `String Value` parameter where you can enter the interpolated string you wish to display. It is evaluated in the context of the current session.
+
+A reference to a variable that isn't defined appears as `[undef: name]`, so a typo or an unavailable variable is easy to spot. To treat a missing value as empty instead, add a question mark, as in `\(user.gitBranch?)`. Other interpolated strings, such as badges and titles, still show nothing for an undefined variable.
 
 #### Function Call
 
@@ -112,6 +116,8 @@ Click the component to open a popover showing the job tree in this session. This
 #### Working Directory
 
 Click the component to view the recent working directories on this host. Select one to issue a `cd` command to enter it.
+
+The Current Directory component's folder icon is a proxy icon, like the one in a window's title bar: drag it to another app (for example, the Finder or a file dialog) to drag the session's working directory. This works only when the directory is on this Mac and exists.
 
 ### Advanced Settings
 

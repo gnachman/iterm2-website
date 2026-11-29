@@ -71,6 +71,33 @@ Add this to your `.vimrc` to change cursor shape in insert mode:
     let &t_EI = "\<Esc>]1337;CursorShape=0\x7"
 
 This is derived from <a href="https://vim.wikia.com/wiki/Change_cursor_shape_in_different_modes">Konsole</a>.
+#### Set pointer shape
+
+To change the shape of the mouse pointer while it is over the session's text:
+
+    OSC 22 ; [name] ST
+
+`[name]` is an X11 cursor name. iTerm2 maps these names to the closest macOS pointer:
+
+<table>
+<tr><th>Name</th><th>Pointer</th></tr>
+<tr><td>`xterm`</td><td>I-beam</td></tr>
+<tr><td>`arrow`, `left_ptr`, `watch`</td><td>Arrow</td></tr>
+<tr><td>`hand1`, `hand2`</td><td>Pointing hand</td></tr>
+<tr><td>`fleur`</td><td>Open hand</td></tr>
+<tr><td>`cross`, `cross_reverse`, `crosshair`, `tcross`</td><td>Crosshair</td></tr>
+<tr><td>`X_cursor`</td><td>Operation not allowed</td></tr>
+<tr><td>`left_side`, `sb_left_arrow`</td><td>Resize left</td></tr>
+<tr><td>`right_side`, `sb_right_arrow`</td><td>Resize right</td></tr>
+<tr><td>`based_arrow_up`, `sb_up_arrow`</td><td>Resize up</td></tr>
+<tr><td>`based_arrow_down`</td><td>Resize down</td></tr>
+<tr><td>`sb_h_double_arrow`</td><td>Resize left and right</td></tr>
+<tr><td>`sb_v_double_arrow`</td><td>Resize up and down</td></tr>
+<tr><td>`plus`, `minus`</td><td>Zoom in and zoom out on macOS 15 and later; crosshair on earlier versions</td></tr>
+</table>
+
+Any other name, including an empty one, restores the default pointer.
+
 #### Set Mark
 The "Set Mark" (cmd-shift-M) command allows you to record a location and then jump back to it later (with cmd-shift-J). The following escape code has the same effect as that command:
 
@@ -96,6 +123,28 @@ To post a notification:
 
     OSC 9 ; [Message content goes here] ST
 
+#### Post a rich notification
+
+To post a notification with a title, subtitle, or image:
+
+    OSC 1337 ; Notification=[key]=[value] ; [key]=[value] ... ST
+
+Every value is base64-encoded UTF-8. The keys are:
+
+<table>
+<tr><th>Key</th><th>Description</th></tr>
+<tr><td>message</td><td>The body of the notification.</td></tr>
+<tr><td>title</td><td>The notification's title.</td></tr>
+<tr><td>subtitle</td><td>The notification's subtitle.</td></tr>
+<tr><td>image</td><td>The path to an image file on the Mac running iTerm2, shown as an attachment to the notification.</td></tr>
+</table>
+
+All keys are optional. Like `OSC 9`, this is subject to the profile's notification settings, and it fires “Notification Posted” event triggers, which see the title, message, and subtitle.
+
+Example in bash:
+
+    printf '\e]1337;Notification=title=%s;message=%s\a' "$(printf 'Build' | base64)" "$(printf 'Finished' | base64)"
+
 #### Progress Bar
 
 The progress bar can be controlled using OSC 9 with a leading `4` parameter:
@@ -107,15 +156,17 @@ The progress bar can be controlled using OSC 9 with a leading `4` parameter:
     <li>0: Stop/clear the progress bar</li>
     <li>1: Set progress to `[pr]` percent (success state)</li>
     <li>2: Set error state, optionally with `[pr]` percent</li>
-    <li>3: Set indeterminate state (animates horizontally)</li>
+    <li>3: Set indeterminate state (a band that scrolls back and forth in the session's progress bar, and a spinner in the tab)</li>
     <li>4: Set paused state (the ConEmu "paused" state), optionally with `[pr]` percent</li>
 </ul>
 
-`[pr]` is the progress value as a number from 0 to 100. It is required for state 1. For state 2 it is optional; when omitted, the progress indicator shows an error state without a specific percentage. For state 4 it is also optional; when omitted, the current percentage is kept and simply recolored.
+`[pr]` is the progress value as a number from 0 to 100. It is required for state 1. For state 2 it is optional; when omitted, the progress indicator shows an error state without a specific percentage. For state 4 it is also optional; when omitted, the current percentage is kept and simply recolored. Pausing an indeterminate indicator without a percentage shows a paused spinner: a still yellow band in the session and a pause symbol in the tab.
 
 To stop the progress bar, you can also use the abbreviated form:
 
     OSC 9 ; 4 ST
+
+A progress bar that goes 15 seconds without an update is hidden, so one left behind by a program that exited without clearing it doesn't stay up forever. A program that keeps a bar up for a long time should send it again at least that often. The timeout can be changed in **Settings > Advanced** (“Hide a progress bar reported with OSC 9;4 after this many seconds without an update”); 0 keeps the bar until the program clears it.
 
 Examples in bash:
 
@@ -189,11 +240,56 @@ For example:
 
 To set the tab's dot indicator, subtitle text, and subtitle color:
 
-    OSC 21337 ; indicator=[#rrggbb] ; status=[text] ; status-color=[#rrggbb] ST
+    OSC 21337 ; indicator=[color] ; status=[text] ; status-color=[color] ; detail=[text] ST
 
-`indicator` is the color of the tab's dot indicator, `status` is the subtitle text, and `status-color` is the color of that text. Colors are given as `#rrggbb`. Any field may be omitted, and sending a field with an empty value clears it.
+`indicator` is the color of the tab's dot indicator, `status` is the subtitle text, `status-color` is the color of that text, and `detail` is extra text shown in the Session Status tool and the Cockpit. Colors are given as `#rrggbb` or `rgb:rr/gg/bb`. Any field may be omitted, and sending a field with an empty value clears it. Unknown keys are ignored. Within a value, write `\;` for a literal semicolon and `\\` for a literal backslash.
+
+Two more keys let a status end by itself:
+
+<ul>
+<li>`expires-on=progress-end`: the status ends about three seconds after a progress bar (OSC 9;4) that was running in the session stops, unless a newer status is set first.</li>
+<li>`then-status`, `then-indicator`, `then-status-color`, `then-detail`: the fields to show once the status expires. With none of them, the status is cleared when it expires.</li>
+</ul>
 
 See <a href="documentation-session-status.html">Session Status</a> for more about this feature.
+
+<a name="program-status-protocol"></a>
+#### Program Status Protocol
+
+A program can report what it is doing, rather than choosing status text and colors itself, with:
+
+    OSC 7501 ; [key]=[value] : [key]=[value] ... ST
+
+Pairs are separated by colons. Keys are lowercase letters (at most 16 bytes), and values may contain only letters, digits, and `_ . , + / = -`. A pair without `=` or with invalid characters is skipped. The whole sequence may be at most 4096 bytes; a report that exceeds a length limit is discarded.
+
+<table>
+<tr><th>Key</th><th>Description</th></tr>
+<tr><td>state</td><td>Required. One of `idle`, `working`, `blocked` (waiting on the user), `done`, `error`, or `clear`. A report without a valid state is ignored.</td></tr>
+<tr><td>id</td><td>Optional. Names the task this report is about, as one to eight segments separated by `/` (at most 128 bytes). Each segment is 1 to 32 characters from `A-Z a-z 0-9 _ . + -`. A report with no id is about the program as a whole.</td></tr>
+<tr><td>progress</td><td>Optional, for `working` and `blocked` only. An integer from 0 to 100.</td></tr>
+<tr><td>kind</td><td>Optional, for `blocked` only. Why the program is waiting: `permission`, `question`, or `auth`.</td></tr>
+<tr><td>app</td><td>Optional. The program's name, using the same characters as an id segment (at most 32 bytes). It labels the program's own row (the record with no id) in the Session Status tool. A task without one uses the nearest enclosing task's.</td></tr>
+<tr><td>title</td><td>Optional. A name for the task, as base64-encoded UTF-8 (padding optional, at most 192 bytes decoded). A task's row in the Session Status tool is labeled with the titles along its id path (an id segment stands in for a missing title), and for a task with an id the detail text reads “title: message”.</td></tr>
+<tr><td>msg</td><td>Optional. What the program is doing or waiting for, as base64-encoded UTF-8 (padding optional, at most 2048 bytes decoded).</td></tr>
+</table>
+
+Text that doesn't decode as UTF-8 or that contains control characters causes the report to be discarded.
+
+iTerm2 keeps one record per id, up to 256 per session, and each report replaces its record completely. `state=clear` removes the record and any records whose ids are beneath it; `state=clear` with no id removes them all. The tab shows the most urgent record (`blocked`, then `error`, `done`, `working`, and `idle`; the most recent wins a tie) using the statuses “waiting”, “error”, “done”, “working”, and “idle”. A record's progress is drawn on the tab's progress indicator; a `blocked` record pauses it and an `error` record turns a bar it drew red.
+
+Records in the `working`, `blocked`, and `idle` states are removed when the program exits or a new shell prompt begins. `done` and `error` records become idle when the user presses a key in the session. A full terminal reset removes every record.
+
+For example, to report that the program is waiting for approval, with a message:
+
+    printf '\e]7501;state=blocked:kind=permission:msg=%s\a' "$(printf 'Run tests?' | base64)"
+
+To find out whether the terminal supports this protocol, send:
+
+    OSC 7501 ; ? ST
+
+iTerm2 answers with the same sequence, `ESC ] 7501 ; ? ESC \`. This works in tmux integration panes too.
+
+See <a href="documentation-session-status.html#program-status-protocol">Session Status</a> for how reports are shown.
 
 #### Change the color palette
 
@@ -201,7 +297,7 @@ To change the current session's colors use this code:
 
     OSC 1337 ; SetColors=[key]=[value] ST
 
-`[key]` gives the color to change. The accepted values are: fg bg bold link selbg selfg curbg curfg underline tab" black red green yellow blue magenta cyan white br\_black br\_red br\_green br\_yellow br\_blue br\_magenta br\_cyan br\_white
+`[key]` gives the color to change. The accepted values are: fg bg bold link match selbg selfg curbg curfg underline badge tab black red green yellow blue magenta cyan white br\_black br\_red br\_green br\_yellow br\_blue br\_magenta br\_cyan br\_white
 
 `[value]` gives the new color. The following formats are accepted:
 
@@ -209,12 +305,15 @@ To change the current session's colors use this code:
   * RRGGBB (six hex digits, like `f0f0f0`)
   * cs:RGB (like RGB but `cs` gives a color space)
   * cs:RRGGBB (like RRGGBB but `cs` gives a color space)
+  * i:N (a palette index; see below)
 
 If a color space is given, it should be one of:
 
   * srgb (the standard sRGB color space)
   * rgb (the device-specific color space)
   * p3 (the standard P3 color space, whose gamut is supported on some newer hardware)
+
+A value of `i:N`, where `N` is 0 to 255, makes the color follow palette index `N` instead of setting a fixed RGB value. Indices 0 to 15 are the ANSI colors, so they follow the loaded color preset and switch with light and dark mode; 16 to 255 are the fixed color cube and grayscale ramp. For example, `SetColors=badge=i:3` makes the badge ANSI yellow, and keeps it matching yellow if the preset changes. For the badge only, you can add an opacity from 0 to 1 after `@`, as in `badge=i:3@0.5`. Setting the color to a fixed value later replaces the binding.
 
 The following alternate schemes are also supported:
   * If `key` is `preset` then `value` should be the name of a color preset.
@@ -242,7 +341,7 @@ Example in bash that changes the foreground color blue:
 
 #### Annotations
 
-To add an annotation use on of these sequences:
+To add an annotation use one of these sequences:
 
     OSC 1337 ; AddAnnotation=[message] ST
     OSC 1337 ; AddAnnotation=[length] | [message] ST
@@ -295,6 +394,36 @@ Or, in newer versions:
 `[height]` and `[width]` are floating point values giving the size in points of a single character cell. For example:
 
     OSC 1337 ; ReportCellSize=17.50;8.00;2.0 ST
+
+iTerm2 also answers the xterm sequence `CSI 16 t` with `CSI 6 ; [height] ; [width] t`. Unlike xterm, which reports pixels, iTerm2 gives the cell size in points rounded to whole numbers, consistent with its answer to `CSI 14 t`.
+
+#### Window and Screen Frames
+
+These sequences move and resize the window anywhere on any display, using macOS global coordinates in points: the origin is the bottom-left corner of the main display (the one with the menu bar), and y increases upward. Unlike `CSI 3 ; x ; y t`, they are not limited to the display the window is already on.
+
+To set the window's frame:
+
+    OSC 1337 ; SetWindowFrame=[x];[y];[width];[height] ST
+
+`[x]` and `[y]` give the window's bottom-left corner. All four values are required and may be decimal numbers; otherwise the sequence is ignored. The window is kept at least as large as its minimum size and no larger than all displays together, and is moved if needed so its top edge and part of it remain on a display. It is ignored in full screen, and when the profile doesn't allow the session to resize the window (**Settings > Profiles > Terminal**).
+
+To get the window's current frame:
+
+    OSC 1337 ; ReportWindowFrame ST
+
+iTerm2 responds with:
+
+    OSC 1337 ; WindowFrame=[x];[y];[width];[height] ST
+
+To get the layout of all displays:
+
+    OSC 1337 ; ReportScreenFrames ST
+
+iTerm2 responds with each display's usable frame (excluding the menu bar and Dock), main display first:
+
+    OSC 1337 ; ScreenFrames=[x],[y],[width],[height];[x],[y],[width],[height]... ST
+
+This report is not sent when potentially insecure escape sequences are disabled in **Settings > Advanced**.
 
 #### Copy to Pasteboard
 
@@ -374,7 +503,7 @@ You can push the current value on a stack and pop it off to return to the previo
 
 See <a href="documentation-images.html">Images</a> for details.
 
-Note that if the file is not an image but would benefit from native rendering, you can use this control sequence to display it with syntax highlighting and proporitonally spaced typography. For example, this is a good way to view a markdown file. In that case, the following optional arguments may be provided:
+Note that if the file is not an image but would benefit from native rendering, you can use this control sequence to display it with syntax highlighting and proportionally spaced typography. For example, this is a good way to view a markdown file. In that case, the following optional arguments may be provided:
 
  * `type=` *mime type or extension*
  * `mode=` `regular` or `wide`
@@ -393,6 +522,14 @@ sequence and the program producing it, as a security measure to make it more
 difficult for untrusted text to invoke a custom control sequence. `[pattern]` is
 used to identify the sequence and may contain any parameters the script needs
 to handle it.
+
+#### Drag and Drop
+
+iTerm2 supports kitty's drag-and-drop protocol, which uses `OSC 72`:
+
+    OSC 72 ; [metadata] ; [payload] ST
+
+A program that registers to accept drops can receive files, text, and other data dropped onto the session, and a program can start a drag from the session that you drop into another app. When the program runs on another machine over SSH integration, dropped files are transferred in-band rather than passed as local paths. See <a href="https://sw.kovidgoyal.net/kitty/dnd-protocol/">kitty’s documentation of the protocol</a> for the message format.
 
 ## Shell Integration/FinalTerm
 
@@ -464,6 +601,18 @@ to indicate this visually.
 
 If neither `FTCS_COMMAND_START` nor `FTCS_COMMAND_EXECUTED` was sent prior to
 `FTCS_COMMAND_FINISHED` it should be ignored.
+
+#### Prompt Kinds and Right Prompts
+
+iTerm2 also accepts the newer Semantic Prompt forms of these sequences:
+
+    OSC 133 ; A ; k=[kind] ; aid=[id] ST
+    OSC 133 ; N ; k=[kind] ; aid=[id] ST
+    OSC 133 ; P ; k=[kind] ; aid=[id] ST
+
+`N` behaves like `A`. `P` marks the start of a prompt without moving to a new line. The optional `k` attribute gives the kind of prompt: `i` for the initial prompt (the default), `s` for a secondary prompt such as a PS2 continuation line, `c` for a continuation, or `r` for a right-hand prompt. Only an initial prompt starts a new command. The optional `aid` attribute identifies the shell, so nested shells can be told apart; it is also accepted on `B`, `C`, and `D`.
+
+A right-hand prompt is marked by sending `OSC 133 ; P ; k=r ST` before it and `OSC 133 ; B ST` after it. Its text is left out of the command iTerm2 records, so it doesn't show up in command history or in **Edit > Select Current Command**. iTerm2's zsh, fish, and tcsh shell integration scripts mark the right-hand prompt this way.
 
 ### iTerm2 Extensions
 
@@ -577,6 +726,20 @@ containing the cursor:
         <li>`ESC # 6` (DECDWL): double-width, single-height line.</li>
 </ul>
 
+#### Right-to-left Text Control
+
+When **Enable support for right-to-left scripts** is on in **Settings > General > Experimental**, iTerm2 reorders right-to-left text for display. A full-screen app that lays out its own text can be scrambled by this, so it can control reordering with the ECMA-48 BDSM and SCP sequences:
+
+<ul>
+<li>`CSI 8 l`: explicit mode. Text written after this is drawn exactly as written, without reordering.</li>
+<li>`CSI 8 h`: implicit mode (the default). Text is reordered again.</li>
+<li>`CSI 1 SP k`: reordered lines are laid out left-to-right.</li>
+<li>`CSI 2 SP k`: reordered lines are laid out right-to-left.</li>
+<li>`CSI 0 SP k`: restores the default direction.</li>
+</ul>
+
+Each line records the mode and direction in effect as text is written to it. A second SCP parameter is accepted and ignored. `CSI 8 $ p` (DECRQM) reports the current mode, or “permanently reset” when right-to-left support is off. Both sequences can be turned off in **Settings > Advanced** (“Let apps control right-to-left reordering with the BDSM and SCP escape sequences”).
+
 #### Extended Device Attributes
 
 Report terminal name and version.
@@ -664,4 +827,10 @@ Example in bash:
 #### Feature Reporting
 
 To detect which features the terminal supports, use the protocol described in [feature reporting](https://iterm2.com/feature-reporting/).
+
+To request the report, send:
+
+    OSC 1337 ; Capabilities ST
+
+iTerm2 replies with `OSC 1337 ; Capabilities=[features] ST`, where `[features]` is encoded as described in the specification.
 

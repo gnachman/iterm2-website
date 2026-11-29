@@ -1,8 +1,8 @@
-#### Edit > Undo Close Session/Tab/Window
-After you close a session, tab, or window then you have five seconds to undo it. The amount of time is configurable in Settings > Profiles > Session.
+#### Edit > Undo/Redo
+Undoes or redoes text editing in the field you are editing, such as the composer, the browser’s address bar, annotations, notes, or AI chat. To reopen a session, tab, or window you closed, use **Shell > Undo Close** (⌘⇧T) instead.
 
-#### Edit > Copy (With Styles)
-Hold down Option to turn Copy into Copy With Styles, which includes fonts and color information in the copied text.
+#### Edit > Copy with Styles
+Hold down Option while the Edit menu is open to turn **Copy** into **Copy with Styles** (⌥⌘C). It copies the selection as rich text (RTF), including fonts and colors, so the text keeps its appearance when pasted into an app such as TextEdit. With no selection, it copies the selected command and its output, if a command is selected.
 
 #### Edit > Copy with Control Sequences
 Copies the selected text, including control sequences that will reproduce the appearance (bold, colors, etc.) of the copied text when pasted into a terminal. Note that these will not be exactly the control sequences that were originally received, but instead a reconstruction that has the same effect.
@@ -124,6 +124,12 @@ When a mark is set (typically by <a href="documentation-shell-integration.html">
 #### Edit > Marks and Annotations > Alerts > Alert on Marks in Offscreen Sessions
 When disabled, **Alert on Next Mark** alerts even if the session is not currently visible. When enabled, only visible sessions (those that are in a non-hidden window in a selected tab) will alert.
 
+#### Edit > Set Named Mark
+Asks for a name and adds a named mark at the current location. Named marks are listed in the Named Marks toolbelt tool and in **Edit > Named Marks**.
+
+#### Edit > Named Marks
+Lists the current session’s named marks. Select one to scroll to it.
+
 #### Edit > Fold Selected Lines
 Folds the selected lines, collapsing a block of output into a single foldable line. Click the fold to expand it again.
 
@@ -136,7 +142,7 @@ Clears the entire terminal history and the mutable area.
 #### Edit > Clear Instant Replay
 Erases instant replay history for the current session.
 
-### Edit > Clear Scrollback Buffer
+#### Edit > Clear Scrollback Buffer
 Clears scrollback history, preserving the mutable area.
 
 #### Edit > Clear to Start Of Selection

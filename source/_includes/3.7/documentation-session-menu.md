@@ -26,10 +26,42 @@ If you use <a href="documentation-shell-integration.html">Shell Integration</a> 
 Creates a new AI chat and offers to link the current session to it.
 
 #### Session > Triggers
-The submenu contains the triggers defined for this session. You can enable or disable them by selecting a menu item. You can also add or edit triggers from here as well as control whether they are enabled for interactive applications. For more information see [Triggers](/documentation-triggers.html).
+Controls the current session's triggers. For more information see [Triggers](/documentation-triggers.html).
+
+  * **Add Trigger…**: Opens a panel to add a trigger, with the selected text (if any) as a starting point for its regular expression.
+  * **Edit Triggers**: Opens the session's list of triggers for editing.
+  * **Enable Triggers in Interactive Apps**: Toggles whether triggers run while an interactive app (one using the alternate screen) is in the foreground.
+  * **Enable All** and **Disable All**: Turn every trigger in the session on or off.
+
+Below these, the submenu lists the session's triggers. A check mark shows which are enabled; select one to enable or disable it.
 
 #### Session > Reset
 Resets the internal state of the emulator and clears the screen. Use this if you get wedged in a bad state, like the wrong character set or mouse reporting mode is stuck.
+
+#### Session > Terminal State
+Shows and changes modes that programs normally set with control sequences. This is useful when a program exits without restoring them, for example leaving mouse reporting on. A check mark shows which modes are on, and selecting an item toggles it.
+
+  * **Alternate Screen**: Switches between the main screen and the alternate screen.
+  * **Focus Reporting**: Whether the program is told when the session gains or loses keyboard focus.
+  * **Mouse Reporting**: Whether mouse events are sent to the program. Turning it back on restores the reporting mode the program last used.
+  * **Paste Bracketing**: Whether pasted text is wrapped in bracketed paste sequences.
+  * **Application Cursor**: Whether the arrow keys send application-mode sequences.
+  * **Application Keypad**: Whether the numeric keypad sends application-mode sequences.
+  * **Standard Key Reporting Mode**, **modifyOtherKeys Mode 1**, **modifyOtherKeys Mode 2**, **CSI u Mode**, and **Raw Key Reporting Mode**: Choose how keys are encoded. **Standard Key Reporting Mode** returns to ordinary key reporting.
+  * **Disambiguate Escape**, **Report All Event Types**, **Report Alternate Keys**, **Report All Keys as Escape Codes**, and **Report Associated Text**: The individual flags of the kitty keyboard protocol. These are unavailable in tmux integration panes.
+  * **Literal Controls**: Shows control characters the program writes as visible caret notation (such as `^[`) in reverse video instead of acting on them. Useful for seeing exactly what a program sends.
+  * **Emulation Level**: Sets the terminal's emulation level, from VT100 to VT500.
+  * **Reset**: Resets the terminal's modes to their defaults and returns to the main screen, without clearing it.
+
+The same submenu is in the session's context menu.
+
+#### Session > Move Session > ...
+Moves the current session somewhere else:
+
+  * **Move Session to Window**: Moves the session into a new window of its own.
+  * **Move Session to Tab**: Moves the session into a new tab of its own in the same window.
+  * **Move Session to Split Pane**: Lets you pick a split pane to move the session next to, as when you drag a pane.
+  * **Move Session to Floating Pane**: Lifts the session out of the tab’s split panes and makes it a <a href="documentation-floating-panes.html">floating pane</a> in the same tab. The tab must have another split pane to leave behind. In tmux integration this requires tmux 3.8 or later.
 
 #### Session > Log > Log to File
 Logging saves all input received in a session to a file on disk.

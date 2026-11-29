@@ -6,12 +6,10 @@ iTerm2 has sophisticated AppleScript support allowing one to write stand-alone s
 These scripts can then be saved as stand-alone executable applications.
 
 #### Autolaunching Scripts
-iTerm2 also supports autolaunching of an AppleScript on startup. On startup, iTerm2 looks for an AppleScript file in "~/Library/Application Support/iTerm2/Scripts/AutoLaunch.scpt". If it is found, the "AutoLaunch.scpt" script is launched and executed.
-
-If that folder does not exist, the legacy path of "~/Library/Application Support/iTerm/Scripts/AutoLaunch.scpt" will be used.
+iTerm2 also supports autolaunching of an AppleScript on startup. On startup, iTerm2 looks for an AppleScript file in `~/Library/Application Support/iTerm2/Scripts/AutoLaunch.scpt`. If it is found, the `AutoLaunch.scpt` script is launched and executed.
 
 #### User-Defined Scripts
-iTerm2 also supports launching of user defined scripts from the "Scripts" menu. The scripts need to be stored under the ~/Library/Application Support/iTerm/Scripts directory. You can create this directory if it does not already exist. iTerm2 checks this directory on startup. Scripts must be named with the extension .scpt or .app.
+iTerm2 also supports launching of user defined scripts from the Scripts menu. The scripts need to be stored under the `~/Library/Application Support/iTerm2/Scripts` directory (or the folder set in **Settings > General > Magic > Custom Python API Scripts Folder**). You can create this directory if it does not already exist. AppleScripts must be named with the extension `.scpt` or `.app`.
 
 # Reference
 
@@ -252,6 +250,15 @@ Splits the session either horizontally or vertically. If the optional *command* 
 
 Returns a reference to a session.
 
+<p class="script-entry">create floating pane<br/>
+create floating pane with profile "<i>name</i>"<br/>
+create floating pane command "<i>command</i>"<br/>
+create floating pane with profile "<i>name</i>" command "<i>command</i>"</p>
+
+Adds a floating pane, which floats over the split panes, to the session's tab. The default profile is used unless you name a profile. If the optional *command* is provided then it is run in place of the profile's command. This fails in a tmux tab or when the window’s layout is locked (**Window > Lock Layout**).
+
+Returns a reference to the new session.
+
 <p class="script-entry">split horizontally with profile "<i>name</i>"<br/>
 split vertically with profile "<i>name</i>"<br/>
 split horizontally with profile "<i>name</i>" command "<i>command</i>"<br/>
@@ -329,13 +336,7 @@ Selects the tab, making it the current tab for the window.
 
 <p class="script-entry">sessions</p>
 
-An array of sessions.
-
-<p class="script-entry">sessions</p>
-
 An array of sessions in this tab.
-
-The index from 0 of the tab in its window.
 
 
 ## Supporting both old and new versions of iTerm2

@@ -4,7 +4,7 @@
 #### Allow Application Keypad Mode
 Some full-screen programs (like emacs) switch the keyboard into application keypad mode, which changes how the numeric keypad behaves. Disabling this option causes iTerm2 to never enter application keypad mode.
 
-#### Report modifiers using CSI u
+#### Report keys using CSI u
 Enables a more powerful keyboard reporting algorithm that some applications may use to enable the use of modifiers on more keys and more combinations of modifiers. This is not recommended. Applications should use the [Kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/#functional-key-definitions) instead.
 
 #### Apps can change how keys are reported
@@ -37,8 +37,8 @@ This panel shows key mappings. You can double-click on a mapping to edit it. Whe
   * *Bypass Terminal* - Prevents the keystroke from being sent to the terminal while allowing macOS to handle it normally. For example, if F1 triggers a macOS Shortcut, binding F1 to Bypass Terminal stops it from sending a control sequence to the terminal but still lets the system shortcut work.
   * *Select Menu Item...* - This action allows you to enter the name of an iTerm2 menu item. It must be entered exactly the same as it appears in the menu. Ellipses can be typed with option-semicolon.
 
-  * *Do not remap modifiers* - This action lets you exempt a keystroke from modifier remapping. For example, if you remap ⌘ to ⌥ but you want ⌘-Tab to work as though ⌘ were unmapped just for that keystroke, you would use this action and set the keyboard shortcut to ⌘-Tab.
-  * *Remap modifiers in iTerm2 only* - This action applies modifier remapping but prevents other programs from seeing the keystroke. For example, if you've swapped ⌘ and ^ and want physical ^-tab to switch tabs in iTerm2 instead of triggering the app switcher: bind ^-tab to this action. The system won't see the remapped ⌘-tab (so no app switcher), but iTerm2 receives it and can switch tabs.
+  * *Do Not Remap Modifiers* - This action lets you exempt a keystroke from modifier remapping. For example, if you remap ⌘ to ⌥ but you want ⌘-Tab to work as though ⌘ were unmapped just for that keystroke, you would use this action and set the keyboard shortcut to ⌘-Tab.
+  * *Remap Modifiers in iTerm2 Only* - This action applies modifier remapping but prevents other programs from seeing the keystroke. For example, if you've swapped ⌘ and ^ and want physical ^-tab to switch tabs in iTerm2 instead of triggering the app switcher: bind ^-tab to this action. The system won't see the remapped ⌘-tab (so no app switcher), but iTerm2 receives it and can switch tabs.
 
   * *Cycle Tabs Forward/Backward* - This implements tab switching the same way Cmd-Tab (or Cmd-Shift-Tab) switches windows, with the most-recently-used stack.
 
@@ -53,10 +53,12 @@ This panel shows key mappings. You can double-click on a mapping to edit it. Whe
   * *Duplicate Tab* - Creates another tab exactly like the current one.
 
   * *Split horizontally/vertically with Profile* - Creates a new split pane by cleaving the current session. Uses the profile you specify here.
+  * *New Floating Pane with Profile* - Creates a floating pane, which floats over the tab’s split panes, using the profile you specify here.
   * *Split/New Window/Tab with Profile* - These actions allow you to create a new session with a specified profile when a key is pressed.
 
   * *Change Profile* - This action changes the profile of the current session.
   * *Load Color Preset* - This action changes the colors of the current session using the specified preset.
+  * *Set Character Encoding…* - Switches the current session’s character encoding to the one you pick from the *Encoding* menu, and briefly shows a message confirming the change. Only the current session is affected; the profile isn’t changed. This is not available in web browser profiles.
 
   * *Next/Previous Tab/Window/Pane* - These actions navigate among tabs, windows, and split panes.
   * *Move tab left/right* - Changes the tab's position in the order.
@@ -77,7 +79,8 @@ This panel shows key mappings. You can double-click on a mapping to edit it. Whe
   * *Send Escape Sequence* - This action allows you to enter some text that will be sent when the associated key is pressed. First, the ESC character is sent, and then the text you entered is sent. There are no special characters and no escaping is necessary.
   * *Send Hex Code* - This action allows you to enter a sequence of hex codes that will be sent. Each value should begin with "0x" followed by one or two hex digits (0-9, a-f, or A-F). Each code should be separated by a space. You can see a list of hex codes on http://asciitable.com/ in the "Hx" column.
   * *Send Text* - This action allows you to enter a text string that will be sent when the associated key is pressed. The following escape characters are supported: \n (newline), \e (escape), \a (bell), \t (tab).
-  * *Send Text with "vim" Special Characters* - This action allows you to enter a text string that will be sent when the associated key is pressed. The following special sequences are supported, where the "." characters are placeholders: \... (three-digit octal number), \.. (two-digit octal number; must be followed by non-digit), \. (one-digit octal number; must be followed by non-digit), \x.. (two-digit hex number), \x. (one-digit hex number), \u.... (four-digit hex number), \b (backspace), \e (escape), \f (form feed), \n (newline), \r (carriage return), \t (tab), \\ (backslash), \" (double quote), \\\<C-.> (control key), \\\<M-.> (meta key)
+  * *Send Text with “vim” Special Chars* - This action allows you to enter a text string that will be sent when the associated key is pressed. The following special sequences are supported, where the "." characters are placeholders: \... (three-digit octal number), \.. (two-digit octal number; must be followed by non-digit), \. (one-digit octal number; must be followed by non-digit), \x.. (two-digit hex number), \x. (one-digit hex number), \u.... (four-digit hex number), \b (backspace), \e (escape), \f (form feed), \n (newline), \r (carriage return), \t (tab), \\ (backslash), \" (double quote), \\\<C-.> (control key), \\\<M-.> (meta key)
+  * *Send Text without Broadcasting* - Like *Send Text with “vim” Special Chars*, but the text goes only to the current session even when input is being broadcast to several sessions.
   * *Send Snippet* - You can choose a snippet to send.
   * *Compose...* - Open the Composer.
 
@@ -93,6 +96,7 @@ This panel shows key mappings. You can double-click on a mapping to edit it. Whe
   * *Toggle Fullscreen* - This action enters or exits full screen mode
   * *Toggle Pin Hotkey Window* - Toggles whether the hotkey window hides when it loses focus.
   * *Toggle Mouse Reporting* - Temporarily enable or disable mouse reporting.
+  * *Toggle Setting* - Turns a checkbox setting on or off. Pick the setting from the menu. If it’s a profile setting, only the current session’s copy of the profile changes.
 
   * *Move Start/End of Selection Back/Forward* - Adjusts the range of selected text.
 
@@ -104,6 +108,9 @@ You can add a new keymapping by pressing "+". You can remove an existing mapping
 
 You can also import and export your key bindings to share with others.
 
-#### Delete sends ^H
+#### Repair Broken Bindings
+This button appears only when iTerm2 detects key bindings that were corrupted by a bug in an earlier version of iTerm2. Such bindings still work but display incorrectly. Pressing it shows the affected bindings and, after you confirm, fixes them so they display correctly again.
+
+#### Delete key sends ^H
 If you are on a legacy system that does not accept ^? for backspace, select this and it will add a key mapping for you.
 

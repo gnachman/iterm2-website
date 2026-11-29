@@ -56,6 +56,9 @@ active-state: documentation
 {% include 3.7/subdoc.md title="Pointer Preferences" anchor="documentation-preferences-pointer.html" %}
 {% include 3.7/documentation-preferences-pointer.md %}
 
+{% include 3.7/subdoc.md title="Shortcuts Preferences" anchor="documentation-preferences-shortcuts.html" %}
+{% include 3.7/documentation-preferences-shortcuts.md %}
+
 {% include 3.7/subdoc.md title="Advanced Preferences" anchor="documentation-preferences-advanced.html" %}
 {% include 3.7/documentation-preferences-advanced.md %}
 
@@ -105,6 +108,12 @@ active-state: documentation
 
 {% include 3.7/subdoc.md title="Hotkeys" anchor="documentation-hotkey.html" %}
 {% include 3.7/documentation-hotkey.md %}
+
+{% include 3.7/subdoc.md title="Floating Panes" anchor="documentation-floating-panes.html" %}
+{% include 3.7/documentation-floating-panes.md %}
+
+{% include 3.7/subdoc.md title="Password Manager" anchor="documentation-password-manager.html" %}
+{% include 3.7/documentation-password-manager.md %}
 
 {% include 3.7/subdoc.md title="tmux Integration" anchor="documentation-tmux-integration.html" %}
 {% include 3.7/documentation-tmux-integration.md %}

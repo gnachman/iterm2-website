@@ -78,6 +78,14 @@ The width and height are given as a number followed by a unit, or the word "auto
 
 By omitting the <code>inline</code> argument (or setting its value to 0), files will be downloaded and saved in the *Downloads* folder instead of being displayed inline. Any kind of file may be downloaded, but only images will display inline. Any image format that macOS supports will display inline, including PDF, PICT, or any number of bitmap data formats (PNG, GIF, etc.). A new menu item titled *Downloads* will be added to the menu bar after a download begins, where progress can be monitored and the file can be located, opened, or removed.
 
+### Text and Markdown Files
+
+When a file sent inline isn't an image but is text, iTerm2 shows it in the session with syntax highlighting and proportionally spaced typography; see [File Transfer](documentation-escape-codes.html) on the escape codes page for the optional `type` and `mode` arguments. For example, `imgcat README.md` shows a Markdown file.
+
+Markdown is rendered much like a document: paragraphs reflow instead of keeping the file's line breaks, headings are bold with space around them, lists hang their text past the bullet or number and keep their numbering, code gets a background, block quotes get a bar, tables size their columns to fit, and horizontal rules span the width. Lists and quotes nest to any depth. Task lists, tilde code fences, bare URLs, HTML entities, and footnotes are recognized, and links use the profile's link color.
+
+Images referenced by the Markdown are never downloaded from the web; they appear as links. Images stored on your Mac appear as placeholders, and clicking one shows the image in a popover. Relative image paths are resolved against the Markdown file's directory. Local images are not shown when the text came from another machine.
+
 ### Detection
 
 Use the [Feature Reporting](/feature-reporting) protocol to detect the availability of inline images.

@@ -1,12 +1,22 @@
 #### Tabs
 
-When you first start iTerm2, a window opens showing a terminal session. If you want to open more that one session at a time, you have a few options: You can create a new window (Shell > New Window), you can create a new tab (Shell > New Tab), or you can split the current session into two panes (Shell > Split Horizontally, Shell > Split Vertically), each of which is a separate session.
+When you first start iTerm2, a window opens showing a terminal session. If you want to open more than one session at a time, you have a few options: You can create a new window (Shell > New Window), you can create a new tab (Shell > New Tab), you can split the current session into two panes (Shell > Split Horizontally, Shell > Split Vertically), each of which is a separate session, or you can open a <a href="documentation-floating-panes.html">floating pane</a> that floats over the tab’s split panes (Shell > New Floating Pane with Current Profile).
 
-Tabs in iTerm2 behave like tabs in other programs, most notably web browsers like Safari, Firefox, and Google Chrome. Note that you can drag and drop tabs to reorder them within a window. You can drag tabs from one window to another, and you can drag a tab from a window into a new window by dropping it outside any iTerm2 window's tab bar.
+Tabs in iTerm2 behave like tabs in other programs, most notably web browsers like Safari, Firefox, and Google Chrome. Note that you can drag and drop tabs to reorder them within a window. You can drag tabs from one window to another, and you can drag a tab from a window into a new window by dropping it outside any iTerm2 window's tab bar. To move the current tab with the keyboard, use **Window > Tab > Move Tab > Move Tab Left** and **Move Tab Right**.
+
+You can organize a window’s tabs into named, colored <a href="documentation-tab-groups.html">tab groups</a>, and nest a group inside another one.
+
+Right-click a tab for a menu of things you can do with it, including **Rename Tab…** (which opens the same tab title dialog as double-clicking the tab or **Window > Tab > Edit Tab Title**), **Duplicate Tab** (which opens a copy immediately to the right of the original), **Move to New Window**, **Pin Tab**, **Tab Color**, and commands for closing tabs and adding the tab to a group. When the tab bar is on the left or right side of the window, the menu says **New Tab Below** and **Close Tabs Below** instead of “to the Right”, since the tabs run from top to bottom.
 
 By default, the label of each tab is the name of the job that's running in that session. Some systems are configured to augment this with additional information such as the hostname you're logged in to or your current directory (this is done by sending a special code of ESC]0;string ^G).
 
 Tab labels have indicators that tell you their status. A blue dot means new input was received. An activity indicator means new output is being received. When the session ends, a  ⃠ icon appears in the tab. You can customize these indicators in Settings > Appearance.
+
+#### Language
+iTerm2’s interface follows your preferred language in **System Settings > General > Language & Region**. It is available in English (including British, Australian, Canadian, Indian, and Philippine English), Brazilian and European Portuguese, Cantonese, Catalan, Croatian, Czech, Danish, Dutch, Finnish, French (including Canadian French), German, Greek, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian Bokmål, Polish, Romanian, Russian, Simplified Chinese, Slovak, Slovenian, Spanish (including Latin American and US Spanish), Swedish, Thai, Traditional Chinese (including Hong Kong), Turkish, Ukrainian, and Vietnamese.
+
+#### Running More Than One Copy
+If you launch a second copy of iTerm2 while one using the same settings is already running, iTerm2 warns you that the two could overwrite each other’s preferences and saved windows. Click **Quit** to switch to the copy that is already running, or **Launch Anyway** to keep going.
 
 #### Edit Current Session
 The *Edit Current Session* panel lets you modify the appearance of a single session. If you customize some attribute of the session (for example, by changing the default text color) then subsequent changes to that same attribute in the profile will not affect the customized session. However, changes to other attributes of the profile will affect the customized session.
@@ -47,7 +57,7 @@ Every aspect of the keyboard can be configured in iTerm2. These keystrokes may b
 </ul>
 You can configure any key combination to perform any action in two places: in Settings > Keys, you can define global key shortcuts that affect all profiles. In Settings > Profiles > Keys, you can define key shortcuts that affect only a single profile.
 
-You can remap modifiers like Option and Cmd within iTerm2. Some users find that pressing Option frequently is uncomfortable, and configure iTerm2 to swap the function of the Option and Cmd keys. This is done in Settings > Keys under Remap Modifier Keys. If there is some key combination that you don't want to be affected by this change (such as Cmd-tab) add a new global shortcut key with the action Do Not Remap.
+You can remap modifiers like Option and Cmd within iTerm2. Some users find that pressing Option frequently is uncomfortable, and configure iTerm2 to swap the function of the Option and Cmd keys. This is done in **Settings > Keys > Remap Modifiers**. If there is some key combination that you don't want to be affected by this change (such as Cmd-tab) add a new global shortcut key with the action *Do Not Remap Modifiers*.
 
 iTerm2 allows you to define a global hotkey. This is a single keystroke that iTerm2 listens for even when another application has keyboard focus. When it is pressed, iTerm2 comes to the front. Press it again, and iTerm2 goes away. You can choose to bind the hotkey to a single dedicated window. For more on the hotkey window and other uses of hotkeys, see <a href="documentation-hotkey.html">Hotkeys</a>.
 

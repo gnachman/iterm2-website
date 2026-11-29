@@ -72,6 +72,20 @@ Check *Settings > General > tmux* for configuration settings. You can also adjus
 
 See also the tmux section of <a href="documentation-preferences-general.html">General Settings</a>.
 
+### The tmux Dashboard
+
+The tmux Dashboard, opened with *Shell > tmux > Dashboard*, lists the sessions on the tmux server and the windows in the selected session, and lets you choose which windows are shown. When it opens, it selects the session you're attached to, which has a checkmark. A gray checkmark marks a session that another tmux integration connection is attached to. A spinner shows while the list of windows loads.
+
+### Tab Groups
+
+Tab groups of tmux integration tabs are remembered by the tmux session, so when you detach and reattach they come back with their names, colors, and nesting.
+
+### tmux Integration over SSH Integration
+
+When you run `tmux -CC` on a host you reached through <a href="documentation-shell-integration.html#ssh-integration">SSH Integration</a>, iTerm2 knows that every pane is on that host. The git status component and other features that depend on a session's host work in its panes even when shell integration isn't loaded there, and each pane knows which program is running in it: the tab shows the job, the Jobs tool lists the pane's processes, and triggers that watch for a program work there. Uploading files by dropping them on a pane, including **Upload and Paste Path**, works too.
+
+A program running in a pane can use the `it2` command-line tool's `--tmux "$TMUX" --tmux-pane "$TMUX_PANE"` options to act on the session showing its pane. See <a href="documentation-utilities.html#it2-tmux">Targeting a tmux Pane</a>.
+
 ### Improvements in 3.7
 
 iTerm2 3.7 brings several enhancements to tmux integration:

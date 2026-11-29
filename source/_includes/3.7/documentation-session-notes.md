@@ -8,7 +8,7 @@ Each session has its own single note. A new note starts near the top-right corne
 
 ## Editing
 
-The note holds plain, multiline text. It has its own undo stack, and it uses the session's font, so it tracks changes to the font. Pasted content is inserted as plain text, and automatic substitutions such as smart quotes, dash replacement, and link detection are turned off so the text stays exactly as you type it. When the content is taller than the note, a scroller appears. Press Escape to move focus out of the note and back to the terminal.
+The note holds plain, multiline text. It has its own undo stack, and it uses the session's font, so it tracks changes to the font. Pasted content is inserted as plain text, and automatic substitutions such as smart quotes, dash replacement, and link detection are turned off so the text stays exactly as you type it. When the content is taller than the note, a scroller appears. Return and Shift-Return both insert a newline.
 
 A note with no text is not kept: if you leave an empty note, iTerm2 removes it.
 
@@ -16,7 +16,7 @@ A note with no text is not kept: if you leave an empty note, iTerm2 removes it.
 
 Drag the title bar to move the note anywhere within the session. Drag any edge or corner to resize it. The note is constrained to stay inside the session's bounds.
 
-Click the chevron button in the title bar to collapse the note down to just its title bar, or press **Shift-Return** while editing. When collapsed, the title bar shows the first line of the note instead of the label "Session Note," and you can still drag it and resize it horizontally. Click the chevron again to expand it.
+Click the chevron button in the title bar to collapse the note down to just its title bar, or press **Escape** while editing, which also returns the keyboard focus to the terminal. When collapsed, the title bar shows the first line of the note instead of the label "Session Note," and you can still drag it and resize it horizontally. Click the chevron again to expand it.
 
 ## When the Session Resizes
 

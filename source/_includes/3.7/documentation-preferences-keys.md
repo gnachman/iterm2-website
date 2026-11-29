@@ -17,8 +17,8 @@ This opens a panel with these options:
  * *Key click for virtual esc key* When you press esc on a touchbar, this causes a click sound to be played.
  * *Visual esc key indicator* When you press esc on a touchbar, make the cursor change shape briefly to provide feedback.
 
-#### Repair
-This button appears only when iTerm2 detects key bindings that were corrupted by a migration bug present in versions 3.4.x through 3.5.x. Such bindings still work but display incorrectly. Pressing Repair fixes them so they display correctly again.
+#### Repair Broken Bindings
+This button appears only when iTerm2 detects key bindings that were corrupted by a bug in an earlier version of iTerm2. Such bindings still work but display incorrectly. Pressing it shows the affected bindings and, after you confirm, fixes them so they display correctly again.
 
 #### Presets > Factory Defaults
 Restores key bindings to the iTerm2 defaults.
@@ -39,7 +39,7 @@ In tmux integration key bindings are automatically created for you based on tmux
 
 ### Navigation Shortcuts
 
-#### Shortcut to activate a tab
+#### Shortcut to select a tab
 Tabs are normally navigated with cmd+number, but you can change the modifier used for that function here.
 
 #### Shortcut to activate a window
@@ -48,25 +48,37 @@ Windows are normally navigated with cmd+opt+number, but you can change the modif
 #### Shortcut to choose a split pane
 You can use this to configure a modifier+number shortcut to select a split pane in the current tab.
 
-#### Emulate US Keyboard
-If your keyboard layout requires you to hold Shift (or some other modifier) to press a number, enable this to treat the top row of keys as number keys even when Shift is not pressed. This only affects switching panes, tabs, and windows by keyboard as configure in the preceding settings.
+#### Emulate U.S. Keyboard
+If your keyboard layout requires you to hold Shift (or some other modifier) to press a number, enable this to treat the top row of keys as number keys even when Shift is not pressed. This only affects switching panes, tabs, and windows by keyboard as configured in the preceding settings.
 
 ### Hotkey
 
 #### Create a Dedicated Hotkey Window
 Sets up a new hotkey window profile if you don't already have one. For more information, see <a href="documentation-hotkey.html">Hotkey Windows</a>.
 
-#### Show/Hide iTerm2 all windows with a system-wide hotkey
-When enabled, you can focus the Hotkey: field and press a keystroke. From then on, pressing that keystroke (even when iTerm2 is not the front application) will cause iTerm2 to come to the front. If it is the foreground app, it will be sent to the back. This requires that you enable access for assistive devices in the Universal Access panel of System Settings. For more information, see <a href="documentation-hotkey.html">Hotkey Windows</a>.
+#### Show/hide all windows with a system-wide hotkey
+When enabled, you can focus the *App Hotkey* field and press a keystroke. From then on, pressing that keystroke (even when iTerm2 is not the front application) will cause iTerm2 to come to the front. If it is the foreground app, it will be sent to the back. For more information, see <a href="documentation-hotkey.html">Hotkey Windows</a>.
 
 #### Open Quickly hotkey
 Focus this field and press a keystroke to assign a system-wide hotkey for Open Quickly. Pressing it while another application is in front invokes Open Quickly without activating iTerm2. iTerm2 comes to the front only once you commit a selection.
 
 ### Remap Modifiers
 
-iTerm2 allows you to change the meanings of the modifier keys only within iTerm2. This is useful, for example, if you find it difficult to press "option" for "meta" and would prefer to use "command" for that purpose.
+iTerm2 allows you to change the meanings of the modifier keys. This is useful, for example, if you find it difficult to press “option” for “meta” and would prefer to use “command” for that purpose. *Reset to Defaults* restores the normal meanings.
+
+#### Remap fn key to
+Along with the left and right Control, Option, and Command keys, you can remap the fn (Function) key to any of those modifiers. When fn is remapped, iTerm2 undoes the translation macOS normally applies to keys pressed with fn, so, for example, fn-Up Arrow with fn remapped to Control arrives as Control-Up Arrow rather than Page Up.
+
+#### Remap modifiers globally
+When enabled (the default), modifiers are remapped in a way that also affects system shortcuts and other apps that receive keystrokes in the background while iTerm2 is active. For example, if you remap ⌥ to ⌘ with this enabled, you could press ⌥-Tab to switch apps. When disabled, remapping affects only keystrokes that iTerm2 itself handles.
 
 ### Input Locale
 
 #### Force keyboard
 You can enable this setting to force iTerm2 to use a specific keyboard layout rather than the current system keyboard.
+
+#### Only force once per session when it first receives keyboard focus
+Normally, while *Force keyboard* is on, iTerm2 keeps forcing the selected layout, so you can’t switch to another layout within a session. When this is enabled, the layout is forced only the first time a new session receives keyboard focus, and you are free to change it afterward.
+
+#### Respect shortcuts from System Settings > Keyboard > Keyboard Shortcuts > Keyboard
+On macOS 15 and later, when this is enabled (the default), a keystroke that is assigned to a system shortcut in **System Settings > Keyboard > Keyboard Shortcuts > Keyboard** goes to the system instead of to the terminal.

@@ -7,6 +7,9 @@ Gives the name of the profile which is shown in menus, Settings, and the profile
 #### Profile Type
 If the browser extension is installed this lets you define whether this session is for a terminal emulator or web browser session. See [Web Browser](/documentation-web.html) for more information.
 
+#### Initial URL
+In a web browser profile, this is the page a new session with this profile opens.
+
 #### Shortcut key
 This shortcut can be used to open a new window or tab. By default, it opens a new tab, but if you hold down the option key while pressing the shortcut, a new window will be opened instead.
 
@@ -24,7 +27,9 @@ This menu contains items which may be separately enabled. They are combined to f
   * *Session Name* - The session name defaults to the profile name but may be changed later through the **Edit Session** dialog.
   * *Profile Name* - Gives the current name of the profile the session uses. If the session's profile changes, this profile name will be updated.
   * *Profile &amp; Session Name* - Shows both names if they are different or just the shared name if they are the same.
-  * *Job* - The name of the foreground job.
+  * *Job Name* - The name of the foreground job.
+  * *Job Name with Arguments* - The foreground job’s name followed by its arguments.
+  * *Columns × Rows* - The session’s size in cells.
   * *User* - The current user name. Use Shell Integration to enable this to work when connected to a remote machine.
   * *Host* - The current host name. Use Shell Integration to set the host name.
   * *PWD* - The present working directory. Use Shell Integration to enable this to work when connected to a remote machine.
@@ -75,7 +80,12 @@ When enabled, [Shell Integration](/documentation-shell-integration.html) will be
 This text will be sent when a session begins. If it is not empty then a newline will be sent afterwards. It does not accept any special characters or require any escaping.
 
 #### Initial Directory
-Normally, new sessions begin in your home directory. You can choose to open new sessions in the same directory as the current session (but only when creating a new tab), or you can specify a starting directory.
+Chooses where new sessions with this profile start:
+
+  * *Home directory* - Your home directory. This is the default.
+  * *Reuse previous session's directory* - The working directory of the session you were in when you created the new one.
+  * *Directory:* - The directory you enter. This is an [interpolated string](documentation-scripting-fundamentals.html#interpolated-strings).
+  * *Advanced Configuration* - Choose separately for new windows, new tabs, and new split panes. Click the edit button next to this option to open a sheet with a *Working Directory for New Windows*, *Working Directory for New Tabs*, and *Working Directory for New Split Panes* section; each offers *Home directory*, *Reuse previous session's directory*, or *Directory:*.
 
 #### URL Schemes
 You can configure a profile to handle a URL scheme, such as ssh. When a hyperlink is clicked on with that scheme, a new tab is opened with the selected profile. It is recommended that you set the command to "$$", in which case an ssh command line will be auto-generated. For other schemes, you can uses these variables in the Command field and they will be replaced with the appropriate part of the URL:

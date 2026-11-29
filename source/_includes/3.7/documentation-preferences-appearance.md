@@ -13,14 +13,25 @@ The options are:
   * *Compact* - A combination of Regular and Minimal. The standard colors are used, but the title bar is eliminated to save space.
   * *Light* - Regular theme but ignores system light/dark mode.
   * *Dark* - Regular theme but ignores system light/dark mode.
-  * *Light High Contrast* - High contrast version of Light
-  * *Dark High Contrast* - High contrast version of Dark
+  * *Light (High Contrast)* - High contrast version of Light
+  * *Dark (High Contrast)* - High contrast version of Dark
 
 In Minimal and Compact, tabs go in the title bar if the tabs are on top. The
 area between the red, yellow, and green buttons and the first tab can be used
-to drag the window. If tabs are on the bottom or the left, you can move the
-mouse to the top left of the window to reveal the red, yellow, and green buts.
-The area around them, when revealed, can be used to drag the window.
+to drag the window. If tabs are on the bottom or the right, you can move the
+mouse to the top left of the window to reveal the red, yellow, and green buttons.
+The area around them, when revealed, can be used to drag the window. With the
+tab bar on the left, the buttons are always shown at the top of the tab bar.
+
+Because Minimal and Compact have no title bar, a window's name can be shown
+beside the tabs instead. It appears once you name a window with **Window > Edit
+Window Title**, so windows you haven't named look the same as before.
+Double-click the name to rename the window. With the tab bar on the left, or on
+the right while the window number or proxy icon is shown, the window's title is
+shown at the top of the tab bar beside the window buttons, window number, or
+proxy icon even if you haven't named the window, since it takes no room from
+the tabs there. The advanced setting “Show the window name beside the tabs in
+the Compact and Minimal themes” can change this to *Never* or *Always*.
 
 #### Tab Bar Location
 Defines whether tabs appear at the top, bottom, left, or right side of your windows.
@@ -29,12 +40,21 @@ Defines whether tabs appear at the top, bottom, left, or right side of your wind
 Defines where the status bar appears, if enabled.
 
 #### Auto-hide menu bar in non-native fullscreen
-When native fullscreen mode is disabled (in **Prefs > General**), this option is available. If you'd like the menu bar to remain visible when a fullscreen window is present on a screen with a menu bar, turn this on.
+When native fullscreen mode is disabled (in **Settings > General > Window**), this option is available. When it is on, the menu bar is hidden while a non-native fullscreen window is on a screen with a menu bar, and appears when you move the pointer to the top of the screen. Turn it off if you'd like the menu bar to remain visible. Excluding iTerm2 from the Dock turns this off.
 
-#### Exclude from Dock and Cmd-Tab Application Switcher
+#### Exclude from Dock and ⌘-Tab Application Switcher
 When this setting is enabled, iTerm2 will disappear from the dock and you won't be able to switch to it with Cmd-Tab. An icon will be added to the right side of the menu bar that lets you get back to iTerm2's Settings. This is useful if you only use hotkey windows and you want iTerm2 to keep a low profile. You should be warned that this is a buggy part of macOS and sometimes things misbehave in small ways when this is enabled.
 
-When selected, you can also enable **but only if all windows are hotkey windows** to bring back the dock icon when a non-hotkey window exists.
+When selected, you can also enable **…but only if all windows are hotkey windows** to bring back the dock icon when a non-hotkey window exists.
+
+#### Show menu bar icon
+Shows an iTerm2 icon in the menu bar. Click it for a menu with Settings, Bring All Windows to Front, Buried Sessions, Check For Updates, and a Main Menu submenu that mirrors iTerm2's menu bar. While iTerm2 is excluded from the Dock this is always on, since the icon is your way back to Settings.
+
+#### Menu bar icon
+An optional [interpolated string](documentation-scripting-fundamentals.html#interpolated-strings) shown beside the menu bar icon, evaluated in the global scope. For example, `\(iterm2.workingSessionCount)` shows how many sessions report that they are working (see [Session Status](documentation-session-status.html)), and `iterm2.waitingSessionCount` counts sessions that are waiting for you. If the string can't be evaluated, the icon shows that something is wrong and its menu has an item that shows the error.
+
+#### Hide menu item icons
+On macOS 26 and later, menu items show icons. Turn this on to hide them. On earlier versions of macOS the checkbox is disabled.
 
 <hr>
 ### Windows
@@ -48,10 +68,10 @@ In light mode (or when there is a pane with transparency), window borders can be
 #### Hide scrollbars
 If selected, scrollbars will be hidden in terminal windows.
 
-#### Disable transparency for fullscreen windows by default
-If enabled, entering fullscreen mode will automatically turn off transparency for that window.
+#### Disable transparency for non-native fullscreen windows by default
+If enabled, entering non-native fullscreen mode will automatically turn off transparency for that window. You can still turn transparency back on for a window with **View > Use Transparency**.
 
-#### Show line under title bar when tab bar is not visible
+#### Show line under title bar when the tab bar is not visible
 Turn this off for a sleek appearance with the dark theme.
 
 #### Show proxy icon in window title bar
@@ -65,6 +85,9 @@ If selected, the tab bar will remain visible when a window contains exactly one 
 
 #### Preserve window size when tab bar shows or hides
 When enabled, the window will not change size as the tab bar is shown or hidden. Instead, the number of rows of text inside the window may change.
+
+#### …but only if it would cause the window to go off-screen
+Modifies the setting above so that the window keeps its size only when growing it to make room for the tab bar would push it off the screen. Otherwise, the window grows or shrinks.
 
 #### Show tab numbers
 If selected, tabs will indicate their keyboard shortcut.
@@ -90,14 +113,23 @@ If selected, tabs will grow large enough to fill the entire tab bar, like system
 #### Tab bar scrolls when tabs don't fit
 When there are more tabs than fit in the tab bar, this option keeps the extra tabs in the bar and lets you scroll to reach them instead of moving them into an overflow menu. It works for tab bars on the top, bottom, left, or right. This is on by default.
 
+#### New tabs open at end of tab bar
+When enabled (the default), a new tab is added at the end of the tab bar. When disabled, it opens just after the current tab.
+
+#### Show a list of tabs with a preview while cycling through tabs
+This is the Control-Tab Switcher. When **Cycle Tabs Forward** or **Cycle Tabs Backward** is bound to a key with a modifier (Control-Tab and Control-Shift-Tab by default), holding the modifier shows the window's tabs, most recently used first. Each row shows the tab's icon, title, status (such as new output or a session status), where its session is, and when you last saw it, and a preview of the highlighted tab appears beside the list. Press the key again to move the highlight, or point at or click a row, and release the modifier to switch to the highlighted tab. Tapping the key quickly switches tabs without showing the list. This is off by default.
+
 #### Support basic HTML tags in tab titles
-When enabled the following HTML tags are supported in tab titles: `<b>`, `<i>`, `<u>`.
+When enabled the following HTML tags are supported in tab titles and in per-pane title bars, where they render as bold, italic, and underlined text: `<b>`, `<i>`, `<u>`. You can also use `&lt;` and `&amp;` for a literal `<` and `&`. The window title shows the text without the tags, including titles set by a program or by tmux.
 
 <hr>
 ### Panes
 
-#### Show per-pane title bar with split panes
+#### Show per-pane title bars
 When a tab has split panes, this option controls whether each split pane will have its own title bar.
+
+#### …even if there is only one pane
+Shows the per-pane title bar even in a tab that has no split panes.
 
 #### Separate status bars per pane
 When enabled, each pane gets its own status bar. When disabled, the window has a single status bar that shows information pertaining to the current pane.
@@ -106,7 +138,7 @@ When enabled, each pane gets its own status bar. When disabled, the window has a
 When disabled, the current pane's background image fills the window, spanning all panes.
 
 #### Side/Top & Bottom margins
-Margins are the area around terminal content that is usually empty. This values are in points. Note that the right and bottom margins may be larger than the value you specify here if the window size is not evenly divisible by the size of a single character. These values are in points.
+Margins are the area around terminal content that is usually empty. Note that the right and bottom margins may be larger than the value you specify here if the window size is not evenly divisible by the size of a single character. These values are in points.
 
 <hr>
 ### Dimming

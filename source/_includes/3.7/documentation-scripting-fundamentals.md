@@ -141,9 +141,6 @@ Built-in functions work even when the Python API is disabled.
 #### Values and Text
 
   * `iterm2.count(array: [Any])` - Returns the number of items in the array.
-  * `iterm2.escape_html(string: str)` - Returns the string with `&`, `<`, `>`,
-    `"`, and `'` replaced by HTML entities. *string* is optional; when it's
-    missing or null the result is an empty string.
   * `iterm2.interpolate(string: str)` - Evaluates an interpolated string in
     the current context and returns the result.
   * `iterm2.urlEncode(string: str)` - Returns the string percent-encoded for
@@ -204,10 +201,18 @@ Built-in functions work even when the Python API is disabled.
     **Edit > Paste**.
   * `iterm2.move_tab_to_window()` † - Moves the tab into its own window and
     returns the new window's ID. It must be invoked in a tab's context.
+  * `iterm2.move_session_beside(session: str, destination: str, side: str)`
+    † - Moves the pane with ID *session* next to the pane *destination*,
+    splitting it. *side* is `left`, `right`, `above`, or `below` and says
+    where the moved pane goes relative to *destination*. Requires iTerm2
+    3.7.10 or later.
   * `iterm2.move_session(session: str, destination: str, vertical: bool,
-    before: bool)` † - Moves the pane with ID *session* next to the pane
-    *destination*, splitting it. *vertical* chooses a vertical split, and
-    *before* puts the moved pane first (left or above).
+    before: bool)` † - **Deprecated.** Use `iterm2.move_session_beside`
+    instead. Moves the pane with ID *session* next to the pane
+    *destination*, splitting it. *vertical* chooses a vertical split. For a
+    vertical split, *before* puts the moved pane on the left. For a
+    horizontal split, *before* works backwards and puts the moved pane
+    below.
   * `iterm2.move_session_to_new_tab(session: str, window_id: str, tab_index:
     int)` † - Moves a pane into a new tab and returns the tab's ID, or null
     for a tmux session. *window_id* and *tab_index* are optional. Without
@@ -221,7 +226,9 @@ Built-in functions work even when the Python API is disabled.
 
   * `iterm2.create_floating_pane(tab_id: str, profile: str)` † - Adds a
     floating pane to a tab and returns its session ID. *profile* is an
-    optional profile name; the default profile is used otherwise.
+    optional profile name; the default profile is used otherwise. It fails
+    when the window’s layout is locked, during Instant Replay, and in a tmux
+    tab whose tmux doesn’t support floating panes.
   * `iterm2.dock_floating_pane(session: str)` † - Docks a floating pane into
     the tab's split panes.
   * `iterm2.set_floating_pane_frame(session: str, x: float, y: float, width:
@@ -306,23 +313,11 @@ set-status` is usually more convenient.
   * `iterm2.send_companion_notification(title: str, body: str)` † - Sends a
     notification to the paired iTerm2 Buddy device.
 
-#### Workgroups and Scripts
-
-These exist mainly for the `it2` command and the Python API, which offer more
-convenient ways to do the same things.
+#### Layouts
 
   * `iterm2.apply_layout(spec_json_b64: str)` † - Applies a window layout,
-    given as base64-encoded JSON. Use the Python API's
+    given as base64-encoded JSON. This exists mainly for the Python API; use
     `App.async_apply_layout()` instead.
-  * `iterm2.set_workgroup_member_variable(session_id: str, name: str, variable:
-    str, json_value: str)` † - Sets a user-defined variable (its name must
-    begin with `user.`) on each member of the session's workgroup with the
-    given name. *json_value* is JSON, and `"null"` unsets the variable.
-    Returns a dictionary with `set`, `failed`, and `pending`. `it2 session
-    set-var --peer-name` does the same thing.
-  * `iterm2.set_agent_conversation(session_id: str, conversation_id: str, …)`
-    † - Records which AI agent conversation a session is running, or with
-    `ended: true` that it ended. Used by agent hooks through `it2`.
 
 Sessions, tabs, and windows also have built-in *methods*, such as setting a
 tab's title or running a coprocess. These can't be called from expressions;

@@ -26,11 +26,13 @@ The following variables are defined in the context of a session:
   * `columns` - Session's width in columns
   * `commandLine` - Command line of the current foreground job (job name including arguments)
   * `jobName` - The name of the current foreground job (e.g., "emacs"). As of version 3.7, `jobName` (along with the session icon and Automatic Profile Switching) reflects the job actually attached to the terminal, hiding helper subprocesses that run in the foreground process group but are piped to their parent (for example, an MCP server spawned by `claude`, or `caffeinate`). The raw deepest foreground job is available as `deepestJob`.
+  * `foregroundJobAncestors` - The names of the foreground job and its ancestor processes up to the login shell, lowercased, one per line.
   * `deepestJob` - The name of the raw deepest foreground job. Unlike `jobName`, this does not hide helper subprocesses that run in the foreground process group but are piped to their parent.
   * `jobPid` - The process ID of the current foreground job in this session.
   * `mouseReportingMode` - A number indicating how mouse events are reported. -1: Not reported, 0: button clicks reported, 1: not currently implemented, 2: reports clicks and drags, 3: reports clicks, drags, and movement
-  * `parentSession` - The session that was current when this sessionw as created. This is an alias to the context of that session so you can access its variables.
+  * `parentSession` - The session that was current when this session was created. This is an alias to the context of that session so you can access its variables.
   * `pid` - The process ID of the root process in this session (typically `login`).
+  * `effective_root_pid` - The process ID of the session's effective root process: the child of the session's root process, or of `ssh` when connected with SSH Integration.
   * `processTitle` - The (perhaps modified by the process) title of a process from its argv.
   * `rows` - The session's height in rows
   * `selection` - The currently selected text.
@@ -42,8 +44,11 @@ The following variables are defined in the context of a session:
   * `sshIntegrationLevel` - 0: No ssh integration. 1: Basic ssh integration. 2: Full ssh integration with all features available.
   * `homeDirectory` - The home directory on the current host.
   * `applicationKeypad` - A boolean indicating if the session is in application keypad mode.
-  * `mouseInfo` - An array with seven values: Mouse x, mouse y, currently pressed button, number of consecutive button clicks, array of modifiers pressed, a bitmask of the side-effects of clicking, mouse state.
   * `bellCount` - Number of times the bell has rung.
+  * `showingAlternateScreen` - A boolean indicating if the session is showing the alternate screen, as full-screen programs such as editors do.
+  * `isFloating` - A boolean indicating if the session is in a floating pane.
+  * `isBroadcastSource` - A boolean indicating if the session is a source of broadcast input.
+  * `isLocalhost` - A boolean indicating if the current host is this Mac. Unset when iTerm2 can't tell.
 
 #### Shell Integration
 
@@ -53,6 +58,17 @@ These values require shell integration to be installed.
   * `lastCommand` - The last command run in the session
   * `path` - The current working directory (this works without shell integration, but not if you ssh elsewhere)
   * `username` - The current user name
+
+#### Session Status
+  * `status` - The text of the session's [status](documentation-session-status.html), such as `working`, `waiting`, `done`, `error`, `background`, or `idle`. Unset when the session has no status. Use it to show the status in a badge, a title, or a status bar component.
+
+#### Colors
+
+These hold the session's current colors as hex strings such as `#ffff00` (a Display P3 color has a `p3` prefix). They follow changes to the session's colors, including the color preset and light and dark mode.
+
+  * `colors.foreground`, `colors.background`, `colors.bold`, `colors.link`, `colors.match`, `colors.selectionBackground`, `colors.selectionText`, `colors.cursor`, `colors.cursorText`, `colors.underline` - The corresponding colors.
+  * `colors.ansi.black`, `colors.ansi.red`, `colors.ansi.green`, `colors.ansi.yellow`, `colors.ansi.blue`, `colors.ansi.magenta`, `colors.ansi.cyan`, `colors.ansi.white`, and the same names with a `bright` prefix (for example, `colors.ansi.brightRed`) - The 16 ANSI colors.
+  * `colors.indexed` - An array of the 256 palette colors. `colors.indexed[3]` is the same color as `colors.ansi.yellow`.
 
 #### Logging
   * `autoLogId` - When automatic logging is enabled, this is the random number portion of the filename.
@@ -137,4 +153,8 @@ for details on setting them.
   * `effectiveTheme` - A space-delimited list of words describing the OS theme (e.g., "dark",  "light highContrast", "dark minimal")
   * `localhostName` - The best guess of what localhost's hostname is
   * `pid` - The process ID of the iTerm2 app
+  * `workingSessionCount` - The number of sessions whose [status](documentation-session-status.html) is “working” or “background”.
+  * `waitingSessionCount` - The number of sessions whose status is “waiting”.
+
+Refer to these from a session, tab, or window as `iterm2.workingSessionCount` and `iterm2.waitingSessionCount`, for example in a badge or tab title: `\(iterm2.waitingSessionCount) waiting`.
 

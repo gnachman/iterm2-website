@@ -40,6 +40,7 @@ The following actions are available:
         <li>Run Silent Coprocess: Runs a <a href="documentation-coprocesses.html">Coprocess</a> but do not show text that's being received (it only goes to the coprocess).</li>
         <li>Send Text: Sends user-defined text back to the terminal as though the user had typed it.</li>
         <li>Set Mark: Sets a mark. You can specify whether you'd like the display to stop scrolling after the trigger fires.</li>
+        <li>Set Profile Setting: Turns a profile checkbox setting on or off for this session only, without changing the profile. Choose the setting from a searchable list, grouped the way the settings are laid out in <b>Settings</b>, and choose On or Off. Paired with the <i>Job Started</i> and <i>Job Ended</i> events it gives “while this job runs” behavior: for example, a Job Started trigger for <code>claude</code> that turns on the setting that prevents the system from sleeping (in <b>Settings &gt; Profiles &gt; Session</b>), and a Job Ended trigger for <code>claude</code> that turns it off. Settings whose checkbox is phrased in the negative and the setting that allows title reporting are not offered. This action can't be used with the <i>Session Ended</i> event.</li>
         <li>Set Named Mark: Associates a name with the matching range. Various features help you navigate to named marks such as the Toolbelt tool and Open Quickly.</li>
         <li>Set Tab Status: Sets the session's status (dot indicator, subtitle, and subtitle color) shown on its tab. Part of the Session Status feature.</li>
         <li>Set Title: Sets the session's title.</li>
@@ -109,7 +110,7 @@ The Job field is distinct from the <i>Job Started</i> and <i>Job Ended</i> event
 
 <a name="events"></a>
 #### Event Triggers
-Instead of matching a regular expression, a trigger can fire in response to a session *event*. Choose an event from the match-type popup when creating or editing a trigger. Any trigger action may be used with any event.
+Instead of matching a regular expression, a trigger can fire in response to a session *event*. Choose an event from the match-type popup when creating or editing a trigger. Most trigger actions may be used with events; actions that only make sense for matched text, such as Highlight Text, are offered only for regular expressions.
 
 Most events have an optional filter so the trigger fires only for events you care about (for example, only when a command exits non-zero, or only when a process named `claude` starts). Leave a filter blank to match every occurrence. Each event also provides captured values that you can reference in the action's parameter as `\1`, `\2`, and so on.
 

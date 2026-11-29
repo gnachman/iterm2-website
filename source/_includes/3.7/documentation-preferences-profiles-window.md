@@ -11,7 +11,7 @@ If selected, non-default background colors will be opaque. This is only availabl
 If selected, the window background is blurred provided the background has some transparency. Selecting a large radius will blur the background more, but (especially on Retina displays on older machines) comes with a performance penalty.
 
 #### Rows/Columns
-When creating a new window with this profile, it will be created with this many rows and columns. For most window types you can instead express the initial size as a percentage of the screen: switch the units control from cells to percentage and enter the width and height you want the new window to occupy.
+When creating a new window with this profile, it will be created with this many rows and columns. For the *Normal*, *No Title Bar*, *Centered*, *Centered, No Title Bar*, and *Bottom/Top/Left/Right of Screen* styles, each field has its own unit menu: choose *Columns* or *% of screen width* for the width, and *Rows* or *% of screen height* for the height. The two are independent, so, for example, a window can be 80 columns wide and 50% of the screen tall. With the *Full Screen* and *Maximized* styles the size fields are disabled, since the screen determines the window’s size.
 
 #### Lock window size automatically
 When enabled, the window created with this profile cannot be resized. This is the per-profile counterpart to the **Window > Lock Size** menu item.
@@ -25,7 +25,7 @@ If enabled, a window created with this profile will feature an open toolbelt.
 #### Custom window title
 New windows created with this profile will use this title by default, overriding the default behavior of using the current tab's title as the window's title. This is an <a href="documentation-scripting-fundamentals.html">interpolated string</a>.
 
-#### Force this profile to always open in a new window, never in a tab.
+#### Always open in a new window, never in a tab
 If you ask for a new tab with this profile, it will just open in a window instead. This is for people who hate tabs.
 
 #### Use Transparency
@@ -54,11 +54,12 @@ The blending slider determines how strongly the image dominates over the text's 
 This defines the window style.
 
   * *Normal* - A regular window with a title bar.
-  * *Full Screen* - A full screen window. See *Settings>General>Window>Native full screen windows*.
+  * *Full Screen* - A full screen window. See **Settings > General > Window > Native full screen windows**.
   * *Maximized* - The window has a normal title bar but is forced to be as large as possible on the the screen it is on.
-  * *No title bar* - A window without a title bar. It is hard to move but is as minimal as can be.
-  * *Full-width bottom/left/top/right of screen* - A window that fills the display edge-to-edge along one dimension and is stuck to one edge of the screen. The rows or columns setting will be disregarded.
-  * *Bottom/left/top/right of screen* - A window that is stuck to one edge of the screen.
+  * *No Title Bar* - A window without a title bar. It is hard to move but is as minimal as can be.
+  * *Centered* - A window with a normal title bar that opens in the center of its screen and is re-centered when the screen configuration changes, keeping any size you gave it.
+  * *Centered, No Title Bar* - Like *Centered*, but with no title bar or window controls.
+  * *Bottom/Top/Left/Right of Screen* - A window that is stuck to one edge of the screen. Its width and height can each be given in cells or as a percentage of the screen, so, for example, a *Top of Screen* window 100% of the screen wide spans the top edge from corner to corner.
 
 #### Screen
 If you have more than one screen connected, this lets you select the screen on which a new window should open. It is particularly useful for fullscreen and top-of-screen window styles. The *Screen with Cursor* option affects the initial screen of the window, but it won't follow your cursor from screen to screen.

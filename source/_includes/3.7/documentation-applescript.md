@@ -84,6 +84,11 @@ tell application iTerm2
     set newSession to (split horizontally with profile "Default" command "ssh example.com")
     set newSession to (split horizontally with same profile command "ssh example.com")
 
+    -- Add a floating pane to the session's tab
+    set newSession to (create floating pane)
+    set newSession to (create floating pane with profile "Default")
+    set newSession to (create floating pane with profile "Default" command "ssh example.com")
+
     set foreground color to {65535, 0, 0, 0}
     set background color to {65535, 0, 0, 0}
     set bold color to {65535, 0, 0, 0}

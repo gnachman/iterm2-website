@@ -11,21 +11,24 @@ This option is available for the underline and vertical bar cursors. It improves
 If checked, the cursor will blink slowly to improve visibility.
 
 #### Smooth blink
-When enabled, the cursor fades smoothly in and out instead of toggling abruptly on and off. Click *Configure* to tune the fade-in and fade-out durations, the easing, and how long the cursor dwells fully visible and fully hidden. This is distinct from the *Blink* checkbox and is off by default.
+When enabled, the cursor fades smoothly in and out instead of toggling abruptly on and off. Click *Configure* to tune the fade-in and fade-out durations, the easing, and how long the cursor dwells fully visible and fully hidden. It is available only when *Blink* is on, and is off by default.
 
-#### Animate movement
-If enabled, cursor movement in interactive apps will use a stretching animation to make it easier to follow. This applies to the box cursor.
+#### Animate large movements
+If enabled, when the cursor jumps a long way it is drawn with a stretching animation to make it easier to follow. It animates only jumps that happen within a second of your last keystroke or mouse action (adjustable in **Settings > Advanced**), so a program redrawing the screen on its own doesn’t leave streaks. Off by default.
+
+#### …but only in interactive apps
+When enabled (the default), *Animate large movements* applies only while an interactive app (one using the alternate screen, like vim) is running. When disabled, cursor jumps are animated everywhere.
 
 #### Smooth-typing animation
-Available for the underline and vertical bar cursors, this makes the cursor slide smoothly to its new position as you type. It is distinct from *Animate movement*, which stretches the box cursor.
+This makes the cursor slide smoothly to its new position when it moves one cell sideways, as when you type. It works with the underline and vertical bar cursors, and with the box cursor when GPU rendering is on (**Settings > General > Magic > GPU rendering**); with the box cursor and GPU rendering off it is unavailable. It is distinct from *Animate large movements*, which stretches the cursor across long jumps. Off by default.
 
 #### Hide when keyboard focus lost
 If enabled, the cursor will become invisible when the terminal does not have keyboard focus.
 
-#### Italic text
+#### Allow italic text
 If selected, text with the italic attribute set will be rendered in italics. The font you select must have an italic face.
 
-#### Blinking text
+#### Allow blinking text
 If selected, text with the blink attribute set will actually blink. Oh, the humanity.
 
 #### Draw bold text in bold font
@@ -52,7 +55,7 @@ ASCII text (latin letters, numbers, and some symbols) will be drawn using this f
 All non-ASCII text (many accented Latin letters, non-Latin text, less-common symbols, and thousands of miscellaneous unicode characters) will be drawn with this font. It is recommended that you use the same point size for both regular and non-ASCII fonts. Select "Anti-aliased" to draw the text with smooth edges.
 
 #### Ligatures
-When enabled and you have a font that supports ligatures (such as FiraCode) then text will be rendered with ligatures. This makes drawing much slower for two reasons: first, it disables the GPU renderer. Second, it uses a slower API. Users on less-than-stellar hardware may not want to enable it.
+When enabled and you have a font that supports ligatures (such as FiraCode) then text will be rendered with ligatures. Ligatures use a slower text-shaping API, so drawing is somewhat slower. The GPU renderer supports ligatures as long as *Enable support for right-to-left scripts* in **Settings > General > Experimental** is on (the default); if you turn that setting off, enabling ligatures turns off the GPU renderer for the session.
 
 #### Contextual Alternates
 For ligature-capable fonts, the font picker's options menu includes a *Contextual Alternates* (calt) toggle. Some fonts use contextual alternates to produce substitutions you may not want (for example, Monaspace renders `[]` as a checkbox). Turning this off for the profile disables those substitutions while leaving ordinary ligatures alone.
