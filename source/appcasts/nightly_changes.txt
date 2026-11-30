@@ -1,3 +1,35 @@
+2026-11-29: Translate the Spaces restoration notice
+
+Extract the heading, body, and button labels of the one-time
+notice shown after windows are restored to their original
+Spaces, and translate them into every supported language.
+
+2026-11-29: Add move_session_beside and deprecate
+move_session
+
+For horizontal splits, the before argument of the
+move_session built-in function (and App.async_move_session
+in the Python API) works backwards: before: true puts the
+moved session below the destination instead of above it.
+Existing scripts may depend on that, so rather than change
+it, freeze it and deprecate it.
+
+The new move_session_beside function takes the side to put
+the session on (left, right, above, or below), and the
+Python API exposes it as App.async_move_session_beside,
+which takes a NavigationDirection. The protocol version goes
+to 1.25 so the module can check for it, and the module
+version goes to 2.33.
+
+2026-11-29: Log changes to the tab title override and the
+resolved tab title
+
+A tab title set with Edit Tab Title sometimes reverts to the
+session's name. Record who writes the override format, what
+it evaluates to, and where the resolved tab title comes from
+when it changes, so a debug log taken afterward shows the
+cause.
+
 2026-11-28: Make a browser session follow its profile after
 switching profiles
 
