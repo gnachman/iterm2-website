@@ -1,5 +1,5 @@
 ---
-layout: subdoc_old
+layout: subdoc30_old
 title: Captured Output - Documentation - iTerm2 - macOS Terminal Replacement
 active-state: documentation
 subhead: Captured Output

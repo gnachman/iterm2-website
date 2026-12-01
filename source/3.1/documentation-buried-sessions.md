@@ -1,5 +1,5 @@
 ---
-layout: subdoc_old
+layout: subdoc31_old
 title: Buried Sessions - Documentation - iTerm2 - macOS Terminal Replacement
 active-state: documentation
 subhead: Buried Sessions

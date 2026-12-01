@@ -1,5 +1,5 @@
 ---
-layout: subdoc_old
+layout: subdoc32_old
 title: Triggers - Documentation - iTerm2 - macOS Terminal Replacement
 active-state: documentation
 subhead: Triggers
