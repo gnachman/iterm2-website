@@ -165,7 +165,6 @@ for sectionName,path,note,tracks in DOWNLOADS_PATHS:
 	if len(descr) > 0:
 	  print "<p>"
 	  print descr
-	  print '<br>'
 	  cl = ChangeLog(zip)
 	  if len(cl):
 	      print cl
