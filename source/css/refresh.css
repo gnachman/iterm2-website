@@ -22,7 +22,7 @@
   --radius: 14px;
   --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect x='4' y='4' width='88' height='88' rx='22' fill='%23e9edf1'/%3E%3Crect x='11' y='11' width='74' height='74' rx='16' fill='%2316191d'/%3E%3Cpath d='M30 30v4m0 20v4m6-23h-8a4 4 0 0 0 0 8h4a4 4 0 0 1 0 8h-8' fill='none' stroke='%2333d17a' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='47' y='29' width='14' height='30' rx='1.5' fill='%2333d17a'/%3E%3C/svg%3E");
+  --icon: url("/img/app-icon.png");  /* the release app icon, 256px */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -69,7 +69,7 @@ a:hover, .panel a:hover {
 /* ---------- Header: the JPEG logo becomes a flat vector mark ---------- */
 
 header {
-  padding: 3rem 0 2.25rem;
+  padding: 3rem 0 1.125rem;
 }
 
 header > .row > .columns > .text-center {
@@ -83,7 +83,7 @@ header > .row > .columns > .text-center {
 header > .row > .columns > .text-center > a {
   display: inline-flex;
   align-items: center;
-  gap: 1.1rem;
+  gap: 0.6rem;
   color: #fff;
   text-decoration: none !important;
 }
@@ -94,8 +94,8 @@ header > .row > .columns > .text-center > a > img {
 
 header > .row > .columns > .text-center > a::before {
   content: "";
-  width: 72px;
-  height: 72px;
+  width: 84px;
+  height: 84px;
   background: var(--icon) center / contain no-repeat;
 }
 
@@ -126,9 +126,23 @@ header > .row > .columns > .text-center::after {
 
 .contain-to-grid .top-bar {
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--radius);  /* matches the content card */
+  /* Opaque, the color the old 4% white overlay gave over --bg, so the bar
+     covers the page when Foundation pins it on scroll. */
+  background: color-mix(in srgb, #fff 4%, var(--bg));
   padding: 0 0.5rem;
+}
+
+/* When Foundation pins the nav on scroll, js/refresh-nav.js docks it onto
+   the content card: its bottom corners straighten as the card slides under
+   it. Page background behind the pinned bar keeps the card from showing
+   through the cutouts of its rounded top corners. Once docked, the bar takes
+   the card's border color so the card's edges run straight into it. */
+.contain-to-grid.fixed {
+  background: var(--bg);
+}
+.contain-to-grid .top-bar.docked {
+  border-color: var(--border);
 }
 
 .top-bar-section,
@@ -157,7 +171,31 @@ header > .row > .columns > .text-center::after {
 .top-bar-section ul li.active > a:hover {
   background: transparent;
   color: #fff;
-  box-shadow: inset 0 -2px 0 var(--accent-strong);
+}
+
+/*
+ * Active indicator: a flat line along the inside bottom edge of the menu,
+ * clipped by the menu's inner corner and to the active link's width, so its
+ * end follows the corner when the first item is active.
+ */
+@media only screen and (min-width: 40.063em) {
+  /* Lets the indicator position against the whole menu, not the section. */
+  .top-bar-section { position: static; }
+
+  .top-bar-section ul li.active > a {
+    /* Keeps the indicator within the link's width. */
+    clip-path: inset(0);
+  }
+
+  .top-bar-section ul li.active > a::after {
+    content: "";
+    position: absolute;
+    inset: 0;  /* the menu's padding box, just inside its border */
+    /* A flat 2px line along the bottom; the rounded corners clip its ends. */
+    background: linear-gradient(var(--accent-strong) 0 0) bottom / 100% 2px no-repeat;
+    border-radius: calc(var(--radius) - 1px);  /* the menu's inner corner */
+    pointer-events: none;
+  }
 }
 
 /* Donate: the PNG button becomes a flat pill */
@@ -194,7 +232,7 @@ a[href="/donate.html"]::after {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 2.5rem 3rem;
-  margin-top: 1.5rem;
+  margin-top: 0.75rem;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 24px 48px -24px rgba(0, 0, 0, 0.5);
 }
 
@@ -239,18 +277,18 @@ a[href="/donate.html"]::after {
   border-top: 0;
 }
 
-/* Landing download: the PNG button becomes a flat button */
-a[href$="/downloads/stable/latest"] {
+/* Download buttons (landing page and plugin pages): the PNG becomes a flat button */
+a:has(> img[src$="download-button.png"]) {
   display: inline-block;
   margin: 1rem 0 0.5rem;
   text-decoration: none !important;
 }
 
-a[href$="/downloads/stable/latest"] > img {
+a:has(> img[src$="download-button.png"]) > img {
   display: none;
 }
 
-a[href$="/downloads/stable/latest"]::after {
+a:has(> img[src$="download-button.png"])::after {
   content: "Download";
   display: inline-block;
   padding: 0.9rem 2.25rem;
@@ -261,8 +299,15 @@ a[href$="/downloads/stable/latest"]::after {
   letter-spacing: -0.01em;
 }
 
-a[href$="/downloads/stable/latest"]:hover::after {
+a:has(> img[src$="download-button.png"]):hover::after {
   filter: brightness(1.06);
+}
+
+/* Donate: the mailing address box has an inline white background. */
+.panel div[style*="background: #fff"] {
+  background: var(--surface-2) !important;
+  border-color: var(--border) !important;
+  color: var(--text);
 }
 
 /* ---------- Code: a small terminal ---------- */
@@ -408,7 +453,7 @@ footer a { color: #b8c0c8; }
 
 @media only screen and (max-width: 40em) {
   header { padding: 1.5rem 0.75rem 0; }
-  header > .row > .columns > .text-center > a::before { width: 52px; height: 52px; }
+  header > .row > .columns > .text-center > a::before { width: 60px; height: 60px; }
   header > .row > .columns > .text-center > a::after { font-size: 2.5rem; }
   header > .row > .columns > .text-center::after { font-size: 1rem; }
 
