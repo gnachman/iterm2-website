@@ -1,3 +1,1346 @@
+2026-12-01: Record the migration's bugs, claims, decisions
+and notes
+
+One commit for the bookkeeping under docs/swift-migration/
+that went with the ports and bug fixes before it: bug files
+added for bugs found by reviews, by hands-on QA on the test
+VMs and by the nightly runs, and removed for the bugs fixed;
+claims for the units prepared and in progress; the owner's
+decisions, among them that kitty is the reference for
+terminal emulation; triage of the nullability reports; the
+trap of a getter-only override gaining a setter in Swift;
+and the note to replace IntRange with a native Swift range
+in stage two.
+
+Swift-Port: migration-tools kind=tool
+
+2026-12-01: Match kitty for kitty graphics placement errors,
+chunks and q= values
+
+More kitty graphics commands now behave as in kitty 0.51.1.
+A failed placement of a transmit-and-display gets the
+transmission's reply. Put errors carry kitty's texts, a
+failed put by number names only the number, P= alone makes a
+placement relative, Q= alone and P=0 are ignored, and a put
+naming no image displays nothing. Payloads are decoded up to
+the first character outside base64, a chunk that takes the
+data past the limit is refused at once with EFBIG, a chunked
+query gets no reply, and every q= of 2 or more means quiet.
+Delete and animation commands naming both i= and I= are
+refused, and animation commands naming a missing image get
+kitty's ENOENT reply.
+
+Tests: KittyGraphicsReplyTests (failing before for each
+item, plus guards) and KittyBase64Tests (new); five
+KittyProtocolRobustnessTests expect kitty's replies; a
+KittyStalePlacementTests setup was adapted.
+
+Swift-Port:
+2-wrong-behavior-kitty-graphics-replies-and-refusals-differ-from-kitty
+kind=fix 2026-12-01: Complete expressions inside \( in a
+function call's string argument
+
+Typing a function call whose string argument ends inside an
+unfinished interpolation, such as iterm2.alert(title:
+"x\(iterm2.a, offered no completions. Two things were wrong.
+The string recognizer never set the token's truncated flag,
+so the suggester treated every cut-off string as a literal.
+Once the flag is set, the suggester asked an inner suggester
+for the interpolated expression and returned its whole
+expressions where the text after the typed input is
+expected, doubling what was typed.  The recognizer now sets
+truncated, and the suggester keeps only the text after the
+expression typed so far. Expression fields and strings
+nested inside interpolations get the same completions.
+
+Test: iTermFunctionCallSuggesterTests, the ten unfinished
+interpolation tests (seven seen failing before the fix; the
+whitespace test was added after it), and
+testTruncatedStrings.
+
+Swift-Port:
+2-wrong-behavior-swifty-string-token-never-truncated
+kind=fix 2026-12-01: Follow kitty for IL, DL, SU 0 and ED 0
+with a wrap pending
+
+Insert Line and Delete Line now move the cursor to the left
+margin (the first column when none is set) when they act, as
+xterm and kitty do. A count of 0 for Scroll Up scrolls
+nothing again, as in kitty. With a wrap pending, Erase in
+Display 0 and its selective form erase only the rows below
+and keep the last column's character, as kitty does. The
+other compatibility cases are kept, as the owner decided,
+and marked decided.
+
+Test: InsertDeleteLinesCursorTests,
+EraseWithPendingWrapTests, CSICountOfZeroTests and
+VT100CSIParserTests each have tests that failed before the
+change for its reason and pass after, plus guards that pass
+both ways; TerminalCompatTests passes with nine new kitty
+cases.
+
+Swift-Port: kitty-follow-il-dl-su-ed kind=fix 2026-12-01:
+Match kitty's replies to kitty graphics transmit and put
+commands
+
+Replies differed from kitty's. A command naming neither i=
+nor I= got a reply (i=0;OK or a bare OK) that a program
+cannot match and that can reach the shell as typed text. A
+transmit-and-display wrote p=0 when it was sent in chunks or
+failed. a=p with both i= and I= displayed by id.  The ENOENT
+text for a missing image differed. A retransmission by id
+lost the image's number, and an a=q with I= but no i= stored
+an image that a later a=p,I= displayed.
+
+Replies are now built as kitty's
+finish_command_response_with_keys builds them, transmit,
+query and put commands naming both an id and a number are
+refused with kitty's EINVAL, queries without an id are
+ignored, queries store nothing, and a retransmitted image
+keeps its number and its place among its peers.
+
+Swift-Port:
+2-wrong-behavior-kitty-display-replies-vary-in-format
+kind=fix 2026-12-01: Keep the auto composer's unsent text
+when the shell redraws its prompt
+
+zsh reprints its prompt, with the OSC 133 A and B marks,
+when the window is resized. The prompt state machine
+dismissed the composer on the A and revealed it after the
+prompt was captured, and the session reset the composer
+before the reveal, discarding the text the dismissal had
+saved.
+
+An A that arrives while the user is entering a command, with
+no command sent, and that repeats the aid of the prompt
+being edited, now leads to a reveal for a redrawn prompt,
+and the session keeps the saved text for that reveal. A
+prompt with a new aid or no aid, a prompt after a sent
+command, and a prompt after the command-start or command-end
+mark still clear the composer, so Control-C under xonsh
+still clears it.
+
+PromptStateMachineComposerTests failed on the unfixed code
+and on the first version of this fix, and pass now. The
+composer manager's part (keeping the saved text across the
+reset) is checked by reading only; no test fixture exists
+for it.
+
+Swift-Port:
+2-wrong-behavior-auto-composer-loses-unsent-text-when-the-shell-redraws-its-prompt
+kind=fix 2026-12-01: Fix IntRange subtraction of an inner
+range returning pieces that overlap it
+
+Subtracting a range strictly inside an IntRange returned
+[min, other's limit) and [other's min, limit), with the
+subtracted range's bounds swapped, so IntervalMap kept
+overlapping elements after setting a value inside an
+existing range. Incrementing over a range that covered a
+smaller element could also overwrite that element's sum with
+the bare amount. It now returns [min, other's min) and
+[other's limit, limit). The tests that pinned the old result
+now expect the correct pieces, and new tests cover setting a
+value inside a range, incrementing over a smaller element,
+and empty ranges.
+
+The only user, -[PTYTab tmuxSizeForHeight:], reads the
+largest value.  Modelled on a full-width pane above three
+side-by-side panes, the old code lost the middle column's
+larger count, so a tmux window in the fixed-size mode could
+be sized one row or column too small; the release note
+describes that. It was not seen in the app.
+
+Swift-Port:
+2-wrong-behavior-int-range-subtraction-of-an-inner-range-overlaps-it
+kind=fix 2026-12-01: Give a scripting API client end of file
+when the server closes its connection
+
+When the API server aborted a WebSocket client,
+-closeConnection only released the connection's stream. The
+reader, blocked in poll() on the connection's queue, held
+its own reference, so the descriptor stayed open and the
+client never saw end of file until it sent more bytes.
+-closeConnection now shuts the socket down under the lock,
+which gives the client end of file at once and wakes the
+reader.
+
+Shutting down at once would make a write still pending on
+the socket fail, so the reply close frame to a client that
+starts the closing handshake is now written before the
+connection is closed.
+
+iTermHTTPConnectionCloseTests failed on the unfixed code (no
+end of file, reader never woken) and pass with the fix.
+
+Swift-Port:
+2-wrong-behavior-api-server-abort-leaves-socket-open-until-client-sends
+kind=fix 2026-12-01: Fix the Annotate trigger description
+that said as twice
+
+An Annotate trigger described itself as Annotate as as ,
+which a user sees in the alert that lists triggers when
+importing a
+.it2triggers file. The description now reads “Annotate as “…””.
+AnnotateTriggerTests.testDescription was changed first and
+seen failing against the old text.
+
+Swift-Port:
+2-wrong-behavior-annotate-trigger-description-says-as-twice
+kind=fix 2026-12-01: Skip nil arguments to -addIndexes: and
++URLWithString: found by the nullability sanitizer
+
+Two calls passed nil to Apple methods declared nonnull. Each
+site now tests for nil and keeps what the call did with nil:
+
+- -[iTermOpenQuicklyModel
+qualityOfMatchWithMatcher:document:indexSet:]
+  added the matcher's index set, which is nil for a document
+  the query does not match; adding nil did nothing, and the
+  caller's emptied set still scores the document 0.
+- -[iTermNotificationController notificationWasClicked:]
+made a URL from
+  the user info's URL key, which only a URL notification
+  has; with no key the URL stays nil, as +URLWithString:
+  gave, and the click still reveals the session.
+
+Both reports came from the combined run of 2026-11-30.
+iTermOpenQuicklyModelHighlightTests and
+iTermNotificationControllerClickTests report them under
+sanitizer_tests.sh nullability before this change and run
+clean after it. Also files the web page notification click
+that does nothing (bugs/). No behavior change.
+
+Swift-Port: openquickly-notification-nullability-guards
+kind=fix 2026-12-01: Stop the colors-scope check crashing
+Development builds when a title function runs during setup
+
+A session whose title comes from a custom title function
+evaluates the title while the first full profile reload
+loads the screen configuration, before the colors load has
+cached the badge color. The new title updates the badge, the
+badge asks for its color, and the cache-miss fallback read
+Badge Color through the read recorder that stands in for
+_profile during the reload, which the Development-only check
+counted as a leak.
+
+The fallbacks in textViewBadgeColor and tabColor now read
+the real profile behind the recorder, through
+profileForUncachedColor. Every other reader of the live
+profile is still recorded. The new test opens a window with
+such a profile and failed at the assertion before this
+change.
+
+The tabColor change, and the saving and restoring of the
+recorder for a reload that starts inside another one, are
+defensive: they have the same shape as the badge fallback,
+but no known path reaches them and no test covers them.
+
+Swift-Port:
+1-crash-debug-build-badge-color-assertion-when-a-title-function-runs-during-session-setup
+kind=fix 2026-12-01: Let the VM QA tool double-click, and
+stop it returning stale screenshots
+
+vmctl's click posted mouse down and up without a click
+count, so two clicks were never a double click and nothing
+that needs one could be tested. click now takes a count (2
+for a double click, 3 for a triple, 4 for a quadruple) and
+optional modifiers, as in "click X Y 1 cmd".
+
+qa.sh shot could hand back the previous image when the
+capture job had not run yet; it now removes the old image,
+waits for a complete new one and fails if none appears.
+qa.sh setup installs vmctl by renaming a new copy into
+place, because macOS kills a signed binary that was written
+over in place.  2026-12-01: Rerecord the kitty goldens with
+kitty 0.51.1
+
+Every one of the 82 cases gives the same screen and cursor
+as with kitty 0.48.2; only the version line in each golden
+changes. Recorded with
+tests/terminal-compat/record_kitty.py.
+
+Swift-Port: terminal-compat-harness kind=test 2026-12-01:
+Port AnnotateTrigger to Swift
+
+Annotates the text a trigger matches; keeps its stored
+runtime name with @objc. capturedRanges[0] is read through
+Trigger's pointer (a shim until Trigger is ported). Its
+blocks hold self, the session, the scheduler and the
+annotation strongly, as the Objective-C's did. The
+description, shown in the trigger import alert, keeps its
+doubled word, now filed in bugs/. TriggerController.m
+(reserved) only loses an import.
+
+Tests: 8, passing against the Objective-C and unchanged
+after the port;
+  7 of 8 tests failed under 14 one-line changes to the
+  class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  allowedMatchTypes, description); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: AnnotateTrigger kind=port 2026-12-01: Port
+CaptureTrigger to Swift
+
+The trigger that captures matching output into the Captured
+Output tool.  The class keeps its runtime name, which
+profiles store, with @objc.
+showCaptureOutputToolInSession:, which nothing calls, keeps
+its selector as a private @objc method. No block captures
+self. Five files lose the import of the deleted header,
+among them TriggerController.m (reserved).
+
+Tests: 7, passing against the Objective-C and unchanged
+after the port;
+  6 of 7 tests failed under 12 one-line changes to the
+  class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  description); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: CaptureTrigger kind=port 2026-12-01: Move
+CaptureTrigger.m to ARC
+
+The .m moves from the non-ARC target iTerm2Shared to
+iTerm2SharedARC.  Its one manual memory management call was
+the autorelease of the CapturedOutput it makes and hands to
+the session; under ARC the object is released when the
+method's reference ends, and the session's last command mark
+keeps a reference when there is one, as before. No other
+line changes.
+
+Tests: 7, passing against the Objective-C before and after.
+
+Swift-Port: CaptureTrigger kind=arc 2026-12-01: Port
+iTermSetTitleTrigger to Swift
+
+The trigger that sets the session's title from its
+parameter. The class keeps its runtime name, which profiles
+store, with @objc. As in the Objective-C, the promise's
+block and the block it schedules hold self, the session and
+the scheduler strongly. The promised value arrives as an
+NSString and is passed on as the same text.
+TriggerController.m (reserved) only loses an import.
+
+Tests: 7, passing against the Objective-C and unchanged
+after the port;
+  6 of 7 tests failed under 11 one-line changes to the
+  class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  allowedMatchTypes, description, isIdempotent); -init
+  inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: iTermSetTitleTrigger kind=port 2026-12-01: Port
+SendTextTrigger to Swift
+
+The trigger that sends its parameter to the session as typed
+text. The class keeps its runtime name, which profiles
+store, with @objc. As in the Objective-C, the promise's
+block and the block it schedules hold self, the session and
+the scheduler strongly. The promised value arrives as an
+NSString and is passed on as the same text.
+TriggerController.m (reserved) only loses an import.
+
+Tests: 7, passing against the Objective-C and unchanged
+after the port;
+  6 of 7 tests failed under 10 one-line changes to the
+  class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  allowedMatchTypes, description); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: SendTextTrigger kind=port 2026-12-01: Port
+SetDirectoryTrigger to Swift
+
+Reports the current directory from its parameter; keeps its
+stored runtime name with @objc. As in the Objective-C, the
+promise's block and the block it schedules hold self, the
+session and the scheduler strongly. The promised NSString is
+passed on as the same text. The RLog line still writes the
+full path, as before; that is filed in bugs/.
+TriggerController.m (reserved) only loses an import.
+
+Tests: 6, passing against the Objective-C and unchanged
+after the port;
+  5 of 6 tests failed under 11 one-line changes to the
+  class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  description, isIdempotent); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: SetDirectoryTrigger kind=port 2026-12-01: Port
+SetHostnameTrigger to Swift
+
+The trigger that reports user@host from its parameter. The
+class keeps its runtime name, which profiles store, with
+@objc. As in the Objective-C, the promise's block and the
+block it schedules hold self, the session and the scheduler
+strongly. The promised value arrives as an NSString and is
+passed on as the same text. TriggerController.m (reserved)
+only loses an import.
+
+Tests: 6, passing against the Objective-C and unchanged
+after the port;
+  5 of 6 tests failed under 11 one-line changes to the
+  class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  description, isIdempotent); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: SetHostnameTrigger kind=port 2026-12-01: Port
+iTermShellPromptTrigger to Swift
+
+The trigger that treats the text it matches as a shell
+prompt. The class keeps its runtime name, which profiles
+store, with @objc. The .m leaves the non-ARC target
+iTerm2Shared for iTerm2SharedARC; it had no code that ARC
+changes. The first capture's range is read through Trigger's
+pointer parameter, marked as a shim until Trigger is ported.
+No block captures self. TriggerController.m (reserved) only
+loses an import.
+
+Tests: 4, passing against the Objective-C and unchanged
+after the port;
+  3 of 4 tests failed under 9 one-line changes to the class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  description, detectsPrompt, isIdempotent); -init
+  inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: iTermShellPromptTrigger kind=port 2026-12-01:
+Port BellTrigger to Swift
+
+The trigger that rings the bell. The class keeps its runtime
+name, which profiles store, with @objc. The .m leaves the
+non-ARC target iTerm2Shared for iTerm2SharedARC: it had no
+code that ARC changes. The header's redeclarations of +title
+and -takesParameter become overrides.  No block captures
+self. TriggerController.m (reserved) only loses an import.
+
+Tests: 4, passing against the Objective-C and unchanged
+after the port;
+  3 of 4 tests failed under 6 one-line changes to the class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  allowedMatchTypes, description); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: BellTrigger kind=port 2026-12-01: Port
+StopTrigger to Swift
+
+The trigger that stops later triggers on the line it
+matches. The class keeps its runtime name, which profiles
+store, with @objc. The .m leaves the non-ARC target
+iTerm2Shared for iTerm2SharedARC: it had no code that ARC
+changes. The stop flag is written through Trigger's pointer
+parameter, marked as a shim until Trigger is ported. No
+block captures self. TriggerController.m (reserved) only
+loses an import.
+
+Tests: 3, passing against the Objective-C and unchanged
+after the port;
+  2 of 3 tests failed under 6 one-line changes to the class.
+Snapshot: readonly property entries over the same getters
+(+title,
+  description, isIdempotent); -init inherited.
+No thread assertion: no state; runs on the mutation and main
+threads.
+
+Swift-Port: StopTrigger kind=port 2026-12-01: Port
+iTermTabBarAccessoryViewController to Swift
+
+The full-screen titlebar accessory holding the tab bar.
+-init (allowed by the header) gives no view and realView is
+optional. Reading that view recursed without end in the
+Objective-C and now gives an empty view; nothing calls
+-init. init(coder:) now traps where the Objective-C could
+decode an archived accessory; nothing archives one. Both
+PseudoTerminal.m and the bridging header drop the deleted
+header.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port;
+  6 failed under 4 one-line changes to the class.
+Snapshot: description and needsFullScreenMinHeight gain
+readonly
+  property entries over the same getters; the ivar became
+  storage.
+No thread assertion: main thread only (PseudoTerminal's
+window code).
+
+Swift-Port: iTermTabBarAccessoryViewController kind=port
+2026-12-01: Port iTermAPIConnectionIdentifierController to
+Swift
+
+Gives API connection keys "0", "1", ... in order of first
+appearance.  Callers are on the main thread, the API
+server's queue and it2 command queues, so
+@synchronized(self) stays, as objc_sync_enter/exit on self.
+The map stays an NSMutableDictionary (keys compare code unit
+by code unit). A nil key raised inside the lock; it now
+stops with it_fatalError. The result is optional in Swift;
++sharedInstance is a static let returning the class. The
+header leaves the bridging header.
+
+Tests: 11, passing against the Objective-C and unchanged
+after the port;
+  8 failed under 3 one-line changes to the class.
+Snapshot: identical in meaning; the ivars became Swift
+storage.  No thread assertion: several queues by design,
+serialized by the lock.
+
+Swift-Port: iTermAPIConnectionIdentifierController kind=port
+2026-12-01: Port iTermSoundPlayer to Swift
+
+Plays the bundled key click for the Touch Bar's Escape key.
+The dispatch_once singleton is a static let naming the class
+(no subclass exists), so +keyClick returns iTermSoundPlayer,
+not instancetype; -init still gives a player with no sound.
+With keyclick.m4a missing from the bundle the Objective-C
+raised (NSSound's initializer raises on a nil path) where
+the Swift plays nothing; only a damaged bundle reaches it.
+PTYSession.m drops its import.
+
+Tests: 6, passing against the Objective-C and unchanged
+after the port;
+  3 failed under 3 one-line changes to the class.
+Snapshot: the private +keyClickPath is gone; the ivar became
+storage.  No thread assertion: one key-event caller on the
+main thread.
+
+Swift-Port: iTermSoundPlayer kind=port 2026-12-01: Port
+iTermClearView to Swift
+
+The popup windows' content view: a SolidColorView that
+starts clear, draws nothing, and clears the background of
+the window it moves into.  It is now compiled in
+iTerm2SharedARC (the .m was not ARC, with nothing ARC
+changes). Swift requires the protocol's
+-initWithFrame:color:; it calls super only, so that view
+keeps its color, as before. The private -it_commonInit is
+inlined.
+
+Tests: 10, passing against the Objective-C and unchanged
+after the port;
+  5 failed under 4 one-line changes to the class.
+Snapshot: -it_commonInit is gone (nothing sent it); the
+initializers
+  are listed as before.
+No thread assertion: main thread only (views loaded from
+nibs).
+
+Swift-Port: iTermClearView kind=port 2026-12-01: Port
+iTermStatusIndicatingTextFieldCell to Swift
+
+A text field cell that keeps text clear of a status icon at
+its right edge. rightInset defaults to 23 and the class
+declares no initializer, so the inherited -initTextCell:,
+-initWithCoder: and -init each start it at 23, as before.
+Its header leaves the bridging header. The reserved
+ProfilesGeneralPreferencesViewController.m is touched only
+to drop its import of the deleted header (reserved.md allows
+that).
+
+Tests: 10, passing against the Objective-C and unchanged
+after the port;
+  5 failed under 3 one-line changes to the class.
+Snapshot: identical in meaning; the ivar became Swift
+storage.  No thread assertion: main thread only (settings
+and tab content UI).
+
+Swift-Port: iTermStatusIndicatingTextFieldCell kind=port
+2026-12-01: Port iTermToolbeltSplitView to Swift
+
+The toolbelt's PTYSplitView, drawn in its owner's divider
+color, is now compiled in iTerm2SharedARC (the .m was not
+ARC). Swift cannot override NSSplitView's nonnull
+dividerColor with a nil getter, so until a color is set, or
+after nil is set, it returns PTYSplitView's color where the
+Objective-C returned nil (not pinned). The only creator sets
+a color right after init; no caller passes nil. The setter
+copies and redraws.
+
+Tests: 7, passing against the Objective-C and unchanged
+after the port;
+  4 failed under 3 one-line changes to the class.
+Snapshot: -dealloc (releases only) gone; dividerColor
+strong, nonatomic
+  (was copy, atomic: no @NSCopying on a computed override;
+  no lock).
+No thread assertion: main thread only (the toolbelt view).
+
+Swift-Port: iTermToolbeltSplitView kind=port 2026-12-01:
+Port iTermHelpMessageViewController to Swift
+
+A help popover's controller, File's Owner of a xib whose
+outlet is the bare key _textField: a private outlet named
+_textField in Objective-C keeps that key working. A nil
+message made AppKit raise an assertion in -setStringValue:
+(probed against the Objective-C); the Swift stops with
+it_fatalError at the same point, and does nothing with no
+field.  The unused, unimplemented iTermFittedTextField
+declaration goes.
+
+Tests: 6, passing against the Objective-C and unchanged
+after the port;
+  4 failed under 3 one-line changes to the class.
+Snapshot: the ivar _textField became a private property with
+the
+  accessors -_textField and -set_textField:, which nib
+  loading uses.
+No thread assertion: main thread only (the session picker's
+popover).
+
+Swift-Port: iTermHelpMessageViewController kind=port
+2026-12-01: Port iTermParameterPanelWindowController to
+Swift
+
+The $$PARAMETER$$ sheet's controller, File's Owner of its
+xib. Outlets are optional (nil until the nib loads);
+canceled is read-only over private storage. The action stays
+private, so the generated header declares what the old one
+did; it takes an NSControl so that tag is still a message
+send: nil counts as Cancel, a menu item's tag is read.
+iTermSessionFactory.m drops its import.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port;
+  5 failed under 3 one-line changes to the class.
+Snapshot: identical in meaning; ivars became Swift storage
+with the
+  same accessors.
+No thread assertion: main thread only (a modal sheet and its
+buttons).
+
+Swift-Port: iTermParameterPanelWindowController kind=port
+2026-12-01: Port iTermCapturedOutputMark to Swift
+
+The Capture Output trigger's invisible mark adds nothing to
+iTermMark but its class, which saved interval trees store by
+name, so the Swift keeps @objc(iTermCapturedOutputMark) and
+its empty reading protocol keeps
+@objc(iTermCapturedOutputMarkReading). The bridged
+CapturedOutput.h still forward-declares the protocol without
+a clash.  CapturedOutput.m imports the generated header;
+five files drop imports.
+
+Tests: 10, passing against the Objective-C and unchanged
+after the port;
+  3 failed under 2 one-line changes to the class.
+Snapshot: the property entries clang copied from adopted
+protocols are
+  gone (iTermMark's accessors are unchanged); inherited
+  inits listed.
+No thread assertion: the class has no code of its own.
+
+Swift-Port: iTermCapturedOutputMark kind=port 2026-12-01:
+Port iTermOpenQuicklyTableCellView to Swift
+
+The Open Quickly cell view: an NSTableCellView with a
+detailTextField outlet that its xib's prototype cell
+connects. The .m was compiled without ARC and its -dealloc
+only released the outlet; the Swift file is compiled in
+iTerm2SharedARC. The outlet is optional (nil until the nib
+connects it). Two importers drop the import.
+
+Tests: 7, passing against the Objective-C and unchanged
+after the port;
+  1 failed under 1 one-line change to the class.
+Snapshot: the non-ARC -dealloc (releases only) and the ivar
+are gone;
+  the property is Swift storage with the same accessors.
+No thread assertion: main thread only (nib loading, table
+delegate).
+
+Swift-Port: iTermOpenQuicklyTableCellView kind=port
+2026-12-01: Add a harness comparing iTerm2's terminal
+emulation with kitty's
+
+The owner asked for this on 2026-11-30 to compare terminal
+emulation changes with kitty. It has 82 cases (bytes in,
+screen and cursor out), a recorder that runs each case in a
+private, hidden kitty instance and writes goldens (recorded
+with kitty 0.48.2), and an XCTest that feeds the same bytes
+through iTerm2's parser and screen and compares. A list of
+known differences, with iTerm2's expected rendering for
+each, keeps the suite green while recording the truth.
+
+Now 56 cases match kitty, 14 differ (all undecided), and 12
+have no kitty reference because kitty does not implement the
+sequence.
+
+Rerun: tests/terminal-compat/report.sh Rerecord:
+tests/terminal-compat/record_kitty.py [case...]
+
+Swift-Port: terminal-compat-harness kind=test 2026-12-01:
+Treat nearly equal browser zooms as equal when comparing
+font tables
+
+One zoom can have different bits: each zoom step adds 0.05,
+and the profile stores the zoom times 100.
+FontTable.isEqual's exact compare then made the session
+reapply unchanged tables. Zooms closer than 0.0005 are now
+equal; a smaller change made by a script is not applied,
+which matches iTermBrowserManager, which ignores zoom
+changes smaller than 0.001.
+
+Test: testZoomThatWentThroughTheProfileIsEqualToTheOriginal,
+testZoomReachedByStepsIsEqualToTheZoomItShouldReach and
+testZoomsDifferingByJustLessThanTheToleranceAreEqual fail
+before the fix and pass after;
+testZoomsOneStepApartAreNotEqual and
+testZoomsDifferingByJustMoreThanTheToleranceAreNotEqual pin
+unchanged behavior. All in FontTableEqualityTests. Files a
+latent bug found in review.
+
+Swift-Port: font-table-zoom-tolerance kind=fix 2026-12-01:
+Keep a pending wrap across Erase in Line and Erase in
+Display, as kitty does
+
+Making EL, ED and DECSED clear a pending wrap made grep
+--color lose the last character of a match that ends in the
+last column: grep sends EL 0 after the match, and EL 0 then
+erased the last column. Erase in Line, Erase in Display and
+their selective forms now keep a pending wrap again and
+erase what they erased before, as kitty does. ED 0 and
+DECSED 0 still erase the last column, as before.
+
+Test: EraseWithPendingWrapTests. The tests of EL 0, 1 and 2,
+ED 0, 1 and 2, DECSED 0 and 2 and the grep case fail before
+the fix and pass after; the ED 3, DECSED 1 and DECSEL tests
+pin unchanged behavior.
+
+Swift-Port: el-keeps-pending-wrap kind=fix 2026-12-01: Port
+TemporaryNumberAllocator to Swift
+
+Hands out the smallest non-negative number not held;
+WindowInitialPositioner uses the shared instance for legacy
+saved-position keys. The port is also the move out of the
+non-ARC target. The shared instance is a static let,
+returned as TemporaryNumberAllocator rather than
+instancetype: the old dispatch_once made the first caller's
+class, and no subclass exists. The set of numbers is a
+Set<Int32>. PseudoTerminal.m imported the header and used
+nothing from it.
+
+Tests: 12, passing against the Objective-C and unchanged
+after the port;
+  9 failed under 4 one-line changes to the class.
+Snapshot: identical in meaning.  No thread assertion: main
+thread only, no lock, as before.
+
+Swift-Port: TemporaryNumberAllocator kind=port 2026-12-01:
+Port SCPPath to Swift
+
+A remote file location (path, host, user, each possibly
+nil); also the move out of the non-ARC target. The parts and
+usernameHostnameString stay String!  as Swift callers used
+them; a missing part prints (null). URL returns NSURL?.
+setHostname:, setUsername: and setPath: now raise on a
+non-string, which only a hand-edited arrangement could pass
+(via VT100RemoteHost's dictionary initializer). SCPFile.h
+and VT100Screen.h forward-declare the class.  Tests: 18,
+passing against the Objective-C and unchanged after the
+port;
+  11 failed under 6 one-line changes to the class.
+Snapshot: identical in meaning; no -dealloc (it only
+released ivars).  No thread assertion: each path is filled,
+or changed by SCPFile's
+  -upload, on the main thread before any transfer queue
+  reads it.
+
+Swift-Port: SCPPath kind=port 2026-12-01: Port
+iTermPreferenceDidChangeNotification to Swift
+
+Posted by iTermPreferences after a global setting changes,
+with the key and the new value (nil when removed). Both are
+@objc private(set), so the runtime keeps the setters the old
+class extension made; value is AnyObject? to stay a strong
+id, and key is now copied. The class overrides
+init(private:) as required, so the factory still makes an
+instance of the receiver's class. A delivered object of
+another class is a beta assertion and is dropped. Five files
+under sources/Settings/ change only imports.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port;
+  7 failed under 4 one-line changes to the class.
+Snapshot: key is copy where it was strong; otherwise
+identical.  No thread assertion: key and value are set
+before the post.
+
+Swift-Port: iTermPreferenceDidChangeNotification kind=port
+2026-12-01: Port iTermSearchQueryDidChangeNotification to
+Swift
+
+The notification iTermFindPasteboard posts when the shared
+find string changes. sender is AnyObject? so the runtime
+still lists a strong id property. The block's sender is
+nullable in the generated header, where the old header said
+nonnull: iTermFindPasteboard posts nil on window activation.
+The class overrides init(private:) as required, so the
+factory still makes an instance of the receiver's class. A
+delivered object of another class is a beta assertion and is
+dropped.
+
+Tests: 11, passing against the Objective-C and unchanged
+after the port;
+  6 failed under 5 one-line changes to the class.
+Snapshot: identical in meaning.  No thread assertion: posted
+on the main thread, set before the post.
+
+Swift-Port: iTermSearchQueryDidChangeNotification kind=port
+2026-12-01: Port iTermFlagsChangedNotification to Swift
+
+The notification iTermApplication posts with each
+flags-changed event.  The event is @objc private(set), so
+the runtime keeps the setter the old class extension made.
+The factory builds the receiver's class through a required
+init(event:), so -initPrivate on this class is now Swift's
+unavailable stub; only the old factory called it. A
+delivered object of another class, which the base class
+never sends, is a beta assertion and is dropped. Two files
+under sources/Settings/ change only their imports.
+
+Tests: 10, passing against the Objective-C and unchanged
+after the port;
+  5 failed under 3 one-line changes to the class.
+Snapshot: identical in meaning; -initPrivate is the
+unavailable stub.  No thread assertion: posted on the main
+thread, set before the post.
+
+Swift-Port: iTermFlagsChangedNotification kind=port
+2026-12-01: Port SmartMatch to Swift
+
+A smart selection candidate, sorted by iTermTextExtractor
+with @selector(compare:); also the move out of the non-ARC
+target. rule and components stay NSDictionary and NSArray,
+held by reference, and are nullable like the compare:
+argument. compare: uses < and > where it boxed NSNumbers;
+they differ only for NaN, and a score is a precision (one of
+five positive constants, or 0) times a match length of at
+least 1, so it is never NaN. iTermTextExtractor.h now
+forward-declares the class.
+
+Tests: 12, passing against the Objective-C and unchanged
+after the port;
+  4 failed under 3 one-line changes to the class.
+Snapshot: identical in meaning; no -dealloc (it only
+released ivars).  No thread assertion: each match is filled
+before it is returned.
+
+Swift-Port: SmartMatch kind=port 2026-12-01: Port
+iTermTmuxSessionObject to Swift
+
+The model for one tmux session (name and number) that
+TmuxController makes from list-sessions and the dashboard
+and window cache read. copyWithName: keeps its copy-family
+selector and still makes the base class whatever the
+receiver. The name is a nonnull String defaulting to ""
+where a fresh Objective-C object had nil; every creator sets
+it at once.  TmuxController.h, in the bridging header, now
+forward-declares the class.
+
+Tests: 14, passing against the Objective-C and unchanged
+after the port;
+  5 failed under 4 one-line changes to the class.
+Snapshot: identical in meaning; description listed as a
+readonly
+  property over the existing getter.
+No thread assertion: main thread, set before publication.
+
+Swift-Port: iTermTmuxSessionObject kind=port 2026-12-01:
+Compare the browser zoom exactly when comparing font tables
+
+FontTable.isEqual compared round(browserZoom), so zooms such
+as 1.0 and 1.25 compared equal, and -[PTYSession
+setFontTable:...] returned early without applying a
+zoom-only change. The zoom is now compared exactly.
+(defaultNonASCIIFont is never nil, so the non-ASCII guard
+never returned early before the zoom was compared.) Adds
+FontTableEqualityTests.
+
+Swift-Port:
+2-wrong-behavior-font-table-equality-ignores-or-rounds-browser-zoom
+kind=fix 2026-12-01: Make Erase in Line and Erase in Display
+clear a pending wrap, as xterm does
+
+After a character was printed in the last column, CSI K
+erased nothing and every EL and ED variant left the wrap
+pending, so the next character went to the next line.
+Following xterm's ClearRight, ClearInLine2 and ClearScreen,
+EL 0 and ED 0 now erase from the last column and always
+clear the wrap; EL 1, EL 2, ED 1 and ED 2 clear it when they
+erase at least one cell. ED 3 is unchanged, as in xterm.
+DECSED shares the path and gets the same behavior. DECSEL
+(CSI ? K) has its own path and is left unchanged; its bug is
+recorded in its own file.
+
+Swift-Port:
+2-wrong-behavior-erase-in-line-and-display-keep-a-pending-wrap
+kind=fix 2026-12-01: Put the cursor on the last column when
+it is positioned past the right edge
+
+CUP, HVP, CHA and HPA with a column past the right edge left
+the cursor one past the last column, the position that means
+a wrap is pending, so the next character went to the start
+of the next line. xterm's CursorSet clamps to the last
+column and clears its pending wrap.  -cursorToX: now clamps
+to the width minus one; origin mode already stopped at the
+right margin. Updates the one characterization test that
+expected the old position, adds a release note, and deletes
+the bug's file.
+
+Swift-Port:
+2-wrong-behavior-cursor-positioned-past-right-edge-acts-as-pending-wrap
+kind=fix 2026-12-01: Treat a count of 0 as 1 in counted
+escape sequences, as xterm does
+
+An explicit 0 in a CSI sequence whose count defaults to 1
+was kept as 0, and the handlers then did nothing. xterm's
+one_if_default turns any value of 0 or less into 1. The
+parser now does the same for ICH, DCH, ECH, SL, SR, IL, DL,
+SU, SD (CSI ^), DECIC, DECDC, CHT, CBT, HPR and REP.  CSI 0
+T is left alone because xterm treats it as mouse tracking.
+
+Swift-Port:
+2-wrong-behavior-count-of-zero-does-nothing-for-ich-dch-ech
+kind=fix 2026-12-01: Make the browser onboarding's profile
+switch follow the new profile
+
+The onboarding switched a browser session to the Browser
+profile by rewriting the session's divorced copy, but the
+session compared that copy with the old profile before it
+began following the new one, so every key the two profiles
+set differently counted as the session's own, and later
+edits to the new profile never reached the session for those
+keys. Switch with setProfile:preservingName: instead, the
+route Automatic Profile Switching and Open Quickly use. A
+name the user gave the session is kept at the switch, as
+there.
+
+Also record the same bug in Edit Session > Use Selected
+Profile, whose fix waits on the owner because it is in
+sources/Settings/.
+
+Swift-Port:
+2-wrong-behavior-browser-onboarding-profile-switch-keeps-following-the-old-profile
+kind=fix 2026-12-01: Highlight the matched letters of the
+original string in Open Quickly
+
+Open Quickly matched a query against the lowercased document
+but highlighted the matched offsets in the original.
+Lowercasing can make a string longer (U+0130 becomes two
+code units), so the wrong letters were bolded, and a match
+at the end gave an offset past the end of the displayed
+string, which raised NSRangeException and, since the app
+sets NSApplicationCrashOnExceptions, ended it. When
+lowercasing changes the length, each composed character
+sequence of the original is now lowercased on its own and
+the offsets are mapped back to the original's sequences.
+Matching, scoring, and the highlights of every document
+whose lowercasing keeps its length are unchanged.
+
+Swift-Port:
+1-crash-open-quickly-highlights-offsets-of-the-lowercased-document
+kind=fix
+
+2026-12-01: Bind NSApp before use in NSAlert(iTerm)
+
+The lint swift_ast_lints.py (iuo-objc-implicit-unwrap) found
+that the port force-unwrapped the implicitly unwrapped NSApp
+in three places in runSheetModal(for:). Each use now goes
+through optional chaining. In Objective-C a message to a nil
+NSApp did nothing and returned nil, so the activate and
+stopModal calls were no-ops and modalWindow compared unequal
+to the alert's window. Optional chaining gives the same
+results instead of a crash.
+
+Swift-Port: NSAlert(iTerm) kind=port 2026-12-01: Port
+iTermSwiftyStringParser to Swift
+
+The state machine that splits `a\(expr)b` into top-level
+literals and expressions by UTF-16 index; its state
+(literal, expression, string) lasts between enumerations.
+The string is read as an NSString. The block keeps its BOOL
+*stop, so two SHIM markers replace two methods.  The result
+is @discardableResult, as callers ignore it. A quote
+callback with nothing before the quote asks NSString for
+length -1 in both languages; no caller reaches it (bugs.md).
+
+Tests: 36, passing against the Objective-C and unchanged
+after the port;
+  27 failed under 10 one-line changes to the class.
+Snapshot: identical in meaning; -init is the unavailable
+stub.  No thread assertion: each parser is a local of one
+call.
+
+Swift-Port: iTermSwiftyStringParser kind=port 2026-12-01:
+Port iTermStatusBarStableLayoutAlgorithm to Swift
+
+The stable status bar layout, reading the width through the
+base class's statusBarWidth. The three base methods it
+replaces that the base header does not declare stay @objc
+private; the other helpers are private Swift, those with
+out-parameters returning tuples. MIN and MAX keep the
+macros' expressions, which differ from Swift's for NaN (an
+infinite spring constant; a test pins it). The tie break's
+truncation is it_floatToInteger. The spacer headers join the
+bridging header.
+
+Tests: 29, passing against the Objective-C and unchanged
+after the port;
+  15 failed under 10 one-line changes to the class.
+Snapshot: differs only in the 13 removed private helpers.
+No thread assertion: a local of the main-thread status bar
+layout.
+
+Swift-Port: iTermStatusBarStableLayoutAlgorithm kind=port
+2026-12-01: Make the spring status bar component's color
+nullable
+
+-[iTermStatusBarSpringComponent color] returns the
+configured background color knob or else
+-statusBarBackgroundColor, which is nullable and nil
+whenever the layout's advanced configuration has no
+background color. The spring the status bar view controller
+makes (+springComponentWithCompressionResistance:) and the
+tmux layout's spring have no color knob, so the app returns
+nil here in normal use; the nullability sanitizer reports
+it. The one caller, -statusBarComponentView, sends -CGColor
+to the result, which gives NULL for nil: the layer gets no
+background color. The method is declared only in the .m. No
+behavior change.
+
+Swift-Port: iTermStatusBarStableLayoutAlgorithm
+kind=annotate 2026-12-01: Give the base status bar layout a
+statusBarWidth property
+
+iTermStatusBarStableLayoutAlgorithm reads its superclass's
+protected ivar _statusBarWidth, which Swift cannot see. A
+readonly statusBarWidth property in
+iTermStatusBarBaseLayoutAlgorithm.h synthesizes onto that
+same ivar, so the .m does not change. The class gains two
+runtime entries: -statusBarWidth (d16@0:8) and the property
+statusBarWidth (Td,R,N,V_statusBarWidth). No caller changes.
+
+Tests: 2, the property returns the initializer's width for
+both layout
+  settings and is readonly over _statusBarWidth.
+
+Swift-Port: iTermStatusBarStableLayoutAlgorithm kind=extract
+2026-12-01: Port FakeWindow to Swift
+
+The stand-in window controller a tab uses while a session
+shows instant replay or a filter: it copies the real
+window's state, records the session's requests and replays
+them in -rejoin:. The window controller and session
+parameters are optional, since the tab passes its real
+parent window, which can be nil, and the Objective-C then
+messaged nil.  -init still gives an empty stand-in. The
+callers' imports of the deleted header go; they get the
+class from the generated Swift header.
+
+Tests: 23, passing against the Objective-C and unchanged
+after the port;
+  16 failed under 10 one-line changes to the class.
+Snapshot: ivars become Swift storage and the NSObject
+property copies go.  No thread assertion: made, used and
+rejoined by PTYTab on the main thread.
+
+Swift-Port: FakeWindow kind=port 2026-12-01: Port
+iTermLayoutCalculator to Swift
+
+The root terminal view's layout math, from an
+iTermLayoutInputs struct that stays in C. The tab position
+constants' definitions move to iTermRootTerminalView.m,
+since Swift cannot define them. CGRect's minX, maxY and
+width standardize a rectangle as CGRectGetMinX and its
+siblings do; a test pins minX and width for a negative-width
+tab bar. The status bar helper, which the old header did not
+declare, becomes a private Swift method with inout
+parameters in place of pointers.
+
+Tests: 10 new and 31 existing, passing against the
+Objective-C and
+  unchanged after the port; 12 failed under 10 one-line
+  changes.
+Snapshot: differs only in the removed private helper.  No
+thread assertion: no state; called from layout on the main
+thread.
+
+Swift-Port: iTermLayoutCalculator kind=port 2026-12-01: Move
+the layout calculator's input and output types to their own
+header
+
+iTermLayoutInputs, iTermLayoutOutputs and the extern
+declarations of the four kLayoutTabPosition constants move,
+unchanged, from iTermLayoutCalculator.h into the new
+iTermLayoutCalculatorTypes.h, which the calculator's header
+imports, so that the calculator can move to Swift while
+iTermRootTerminalView.m keeps building its inputs in C. The
+new header joins the project's iTerm2SharedARC target. Every
+file that included iTermLayoutCalculator.h still gets the
+types through it.  pure_move.py pairs all 77 moved lines.
+
+Swift-Port: iTermLayoutCalculator kind=extract 2026-12-01:
+Port ToolJobs to Swift
+
+The toolbelt's Jobs tool, following the delegate's shell pid
+and provider (nil passed on), starting on
+iTermProcessCacheSharedProvider(). The unused list and its
+pasteboard writer, -fixCursor (now @objc private) and
+killable stay (bugs.md). Swift requires ToolbeltTool's
+optional -initWithFrame:URL:identifier:; it traps, and
++isDynamic returns NO so the toolbelt still uses
+-initWithFrame: (pinned). init(coder:) traps.
+
+Tests: 17, passing against the Objective-C and unchanged
+after the port;
+  9 failed under 10 one-line changes to the class.
+Snapshot: differs only in the two added selectors and in the
+flipped
+  property now listed over the existing isFlipped getter.
+No thread assertion: main thread only; an AppKit view the
+toolbelt drives.
+
+Swift-Port: ToolJobs kind=port 2026-12-01: Make the job
+tree's process info provider nullable
+
+The Jobs tool sets -[iTermJobTreeViewController
+processInfoProvider] to whatever
+-toolbeltCurrentShellProcessInfoProvider returns, which is
+the current session's nullable processInfoProvider, and nil
+with no current session. The controller already accepts nil:
+it only messages the provider, so a nil one finds no process
+and sends no signal. The property also says strong, the ARC
+default it already had, because the bridging header will
+import this header and the files compiled without ARC that
+import the generated Swift header reject a property of
+object type with no ownership. The initializer's provider
+stays nonnull. No Swift user yet; JobTreeRefreshTests passes
+unchanged. No behavior change.
+
+Swift-Port: ToolJobs kind=annotate 2026-12-01: Give Swift
+the shared process cache through a C function
+
+iTermProcessCache.h imports iTerm2SharedARC-Swift.h because
+the class declares conformance to ProcessInfoProvider, a
+Swift protocol, and a forward @protocol declaration there
+draws clang's warning that the definition is missing. So the
+bridging header cannot import it, and Swift had no way to
+reach +sharedInstance. iTermProcessCacheSharedProvider()
+returns that same object typed as the protocol, declared in
+a new header that imports only Foundation and that the
+bridging header imports. The header joins the project's
+iTerm2SharedARC target. No caller changes.
+
+Tests: 2, the function returns +sharedInstance's object
+every time.
+
+Swift-Port: ToolJobs kind=extract 2026-12-01: Port
+iTermMinimumSubsequenceMatcher to Swift
+
+Open Quickly's matcher: the UTF-16 offsets of a query's
+letters, in order, in a document, choosing the shortest
+window found. Not ARC, so it moves to iTerm2SharedARC. The
+query is lowercased through NSString, whose final sigma
+String.lowercased() lacks (pinned). Query, document and
+result are optional, as the header allowed nil; -init gives
+a nil query as before.  Helpers are plain private. Three
+bugs/ files: the early stop's off-by-one, and Open Quickly's
+scoring and highlighting.
+
+Tests: 18, passing against the Objective-C and unchanged
+after the port;
+  17 failed under 11 one-line changes to the class.
+Snapshot: fails only on the released-only -dealloc and six
+private helpers.  No thread assertion: main thread; a local
+of Open Quickly's update.
+
+Swift-Port: iTermMinimumSubsequenceMatcher kind=port
+2026-12-01: Port IntervalMap to Swift
+
+A half-open int range and a map from ranges to objects whose
+numbers the tmux tab adds up to size its splits. Not ARC, so
+it moves to iTerm2SharedARC. Range and value parameters are
+optional, as the unannotated header allowed nil: what
+survived nil answers as before, and what dereferenced it
+stops in it_fatalError. Results that were never nil are
+nonnull, factories return IntRange, values are read with a
+dynamic intValue, and a bugs/ file records subtraction's
+overlapping pieces.
+
+Tests: 20, passing against the Objective-C and unchanged
+after the port;
+  15 failed under 13 one-line changes to the class.
+Snapshot: fails only on the two -deallocs, which only
+released.  No thread assertion: main thread; a local of the
+tmux tab's sizing.
+
+Swift-Port: IntervalMap kind=port 2026-12-01: Port
+iTermTmuxLayoutBuilder to Swift
+
+Builds the layout string and client size sent to tmux from a
+tree of pane sizes, growing edge panes for
+pane-border-status. The root node is optional: a nil root
+gave a zero client size, and its layout string, which
+dereferenced NULL, now stops in it_fatalError. The interior
+node's -init (no children array) had no caller and now
+traps. The Objective-C test declares the classes. Adds two
+bugs/ files for PTYTab's layout from an API split tree, and
+bugs.md notes on ToolJobs and TmuxHistoryParser.
+
+Tests: 21, passing against the Objective-C and unchanged
+after the port;
+  14 of the first 18 failed under 12 one-line changes to the
+  class.
+Snapshot: identical in meaning; the interior node's -init
+stub, as above.  No thread assertion: main thread; each
+builder lives within one call.
+
+Swift-Port: iTermTmuxLayoutBuilder kind=port 2026-12-01:
+Port iTermAPICreateTabFocusDeferral to Swift
+
+The server-side workaround that holds and replays CreateTab
+focus changes for iterm2 Python libraries 2.21 and 2.22,
+with its opaque token class.  Guids stay in an NSCountedSet,
+and versions compare with NSString's numeric search, which a
+Swift String's differs from for components too large for 64
+bits. The replay block's guid is nullable, the token's guid
+being nil only through key-value coding. The Objective-C
+tests declare the two classes, as ModernTests cannot import
+the generated header.
+
+Tests: 14, passing against the Objective-C and unchanged
+after the port,
+  with the existing 9; 10 of the first 13 failed under 10
+  one-line changes.
+Snapshot: identical in meaning; -init inherited from
+NSObject.  No thread assertion: main thread; API handlers
+run there.
+
+Swift-Port: iTermAPICreateTabFocusDeferral kind=port
+2026-12-01: Port iTermPasteViewManager to Swift
+
+Shows a paste's progress as a status bar component, or as a
+view that drops down in the session's view when there is no
+status bar, and passes both presenters' cancel and
+passthrough choices to its delegate. The paste context and
+the drop-down superview are optional, as the Objective-C
+tolerated nil. The presenters' delegate conformances now
+show in the generated header. The priority knob is a double
+NSNumber where the literal @(INFINITY) was a float; it is
+read with doubleValue.
+
+Tests: 13, passing against the Objective-C and unchanged
+after the port;
+  8 of the first 11 failed under 15 one-line changes. Hint
+  not pinned.
+Snapshot: identical in meaning; -init inherited from
+NSObject.  No thread assertion: main thread; one owner, the
+paste helper.
+
+Swift-Port: iTermPasteViewManager kind=port 2026-12-01:
+Update the move_tab_to_window tests for an unknown tab ID
+
+An unknown tab ID is now reported as No such tab (code 1),
+where it used to be reported as a tab with no window (code
+2). Three tests still asserted the old result and failed in
+the whole suite. They now assert code 1. The Tab has no
+window result needs a tab outside any window and is no
+longer pinned.
+
+Swift-Port: iTermMoveTabToWindowBuiltInFunction kind=test
+2026-12-01: Port iTermTabGroupBuiltInFunctions to Swift
+
+Registers the four iterm2.set_tab_group_* functions, which
+find the window holding a group and call it, or give error 1
+in com.iterm2.tab-group. The TabGroup.NoSuchGroup string
+keeps its key, value and comment through String(localized:).
+The six helpers keep their selectors and are private, as the
+old header hid them; the four register methods share one
+body.
+
+Tests: 8, passing against the Objective-C and unchanged
+after the port;
+  6 failed under 7 one-line changes to the class.  The call
+  into a window needs a real tab group and is not pinned.
+Snapshot: identical in meaning; -init is NSObject's,
+inherited.  No thread assertion: no state; the registry
+calls it where it runs.
+
+Swift-Port: iTermTabGroupBuiltInFunctions kind=port
+2026-12-01: Port iTermDirectoryTree to Swift
+
+The tree of recent directories that decides which path
+components can be abbreviated. It was not ARC, so it moves
+to iTerm2SharedARC first; its -dealloc only released the
+root. -removePath: (no caller, wrong body per bugs.md) is
+kept as it was. Paths and the attributed split's result are
+optional, as nil was tolerated. componentsInPath: keeps its
+selector for the tests. The generated header made [[column
+dataCell] font] ambiguous, so the history record casts the
+cell to NSCell in both places.
+
+Tests: 16, passing against the Objective-C and unchanged
+after the port;
+  13 of the first 15 failed under 7 one-line changes to the
+  class.
+Snapshot: fails only on the removed -dealloc; _root became
+Swift storage.  No thread assertion: callers share a
+main-queue Core Data context.
+
+Swift-Port: iTermDirectoryTree kind=port
+
+2026-12-01: Port iTermQuotedRecognizer to Swift
+
+A CoreParse quoted-string recognizer whose end quote may
+begin with the escape and whose empty or nil start quote
+matches anywhere input remains; only
+iTermSwiftyStringRecognizer, which overrides its scan, uses
+it. The factories use self.init, so the CoreParse
+initializer is required here and in the subclass. A nil
+string past position 0, or a nil end quote once the start
+quote matched, crashed in CF and stops with it_fatalError.
+
+Tests: 21, passing against the Objective-C and unchanged
+after the port;
+  13 of the first 19 failed under 9 one-line changes to the
+  class. The nil string, nil end quote and past-the-end
+  tests were added in review.
+Snapshot: identical in meaning; initializers listed as
+implemented.  No thread assertion: state written before the
+tokenizer gets it.
+
+Swift-Port: iTermQuotedRecognizer kind=port 2026-12-01: Open
+file: links with GitHub-style line fragments at the line
+
+Cmd-clicking an OSC 8 link like file:///path#L10 or #L10-L20
+passed "L10" to the editor as a line number, so VS Code
+tried to open "path:L10". Parse #L10, #L10:5, #L10C5, and
+ranges into a numeric line and column, and pass the same
+validated values to both the substitutions and openPath. A
+fragment that is not a line location (such as an HTML
+anchor) now yields no line number, so the file opens with
+its fragment intact. Issue 13239.
+
 2026-11-30: Make drawing tabs cheaper in the Tahoe style
 (#846)
 
