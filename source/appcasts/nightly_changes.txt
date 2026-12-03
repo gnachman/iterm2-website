@@ -1,3 +1,576 @@
+2026-12-02: Let API scripts create sessions from a profile
+GUID
+
+A session whose profile was changed locally has its own copy
+of the profile, which can have a name no profile in Settings
+has. Creating a tab by that name failed with
+INVALID_PROFILE_NAME, so a script had no way to open a
+session like an existing one.
+
+CreateTabRequest and SplitPaneRequest take profile_guid. The
+GUID of a profile in Settings gives that profile. The GUID
+of a session's copy gives what New Tab with Current Profile
+gives: the local changes, a GUID of the new session's own,
+and later edits to the shared profile for settings nobody
+changed locally. Naming a profile both ways is rejected, as
+is an unknown GUID. When splitting a tmux pane the GUID is
+ignored, as the profile name already was.
+
+Window.async_create_tab, Window.async_create and
+Session.async_split_pane take profile_guid. API protocol
+1.26, iterm2 module 2.34.  tests/profile_guid.sh checks it
+against a running build.
+
+Reported in issue 13215.
+
+2026-12-02: Retry a toolbelt web view load that could not
+reach its server
+
+A script that restarts registers its web view tool again,
+which reloads the page, often before its server is
+listening. That load failed and the tool stayed blank until
+the user hid it and showed it again.
+
+The web view now retries a failed load of the tool's URL
+with backoff (0.25s up to 8s) until one gets through or
+another load replaces it. It matches the failure to the
+tool's own navigation, so a failed load of a link the user
+followed is left alone. tests/toolbelt_web_view_retry.sh
+checks both a new registration and a repeat one made before
+the server is up.
+
+Reported in issue 13215.
+
+2026-12-02: Expand the Set Tab Status trigger
+
+Offer Done, Error, and Background along with Working,
+Waiting, and Idle. Picking a standard status fills in the
+colors OSC 7501 and the Claude Code hooks use for it, unless
+the user chose their own. The trigger now works with events
+such as Long-Running Command.
+
+Give the status combo box the full width and put each color
+well on its own row so translated labels and status names
+fit. Show the localized status name in the triggers table
+instead of the stored wire value.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-02: Localize trigger placeholders, SGR help, and
+trigger descriptions
+
+Trigger parameter placeholders, the Change Style trigger's
+SGR help popover, and trigger descriptions (shown when
+importing triggers and in the Triggers menu) were hardcoded
+English. Wrap them in localized strings and add translations
+for every language in the catalog.
+
+The SGR help table is now built in code from separately
+localized descriptions, with columns measured in display
+cells so translations (including double-width CJK text) keep
+it aligned.
+
+Bounce and Set Mark descriptions no longer splice translated
+fragments into a sentence. Also fix the Annotate as as typo
+and a stray paren in the Reload Page description, give Set
+Tab Status a real description instead of its debug dump, and
+localize the Enter Workgroup labels and the Set Mark and
+Buffer Input trigger list labels.
+
+2026-12-02: Add options to show snippets in the toolbelt
+more compactly
+
+Right-clicking the Snippets tool offers Show Tags and Show
+Snippet Content. Turning off tags puts tagged snippets on
+one line, and turning off content shows only a titled
+snippet's title. Issue 13259.
+
+2026-12-02: Free browser tabs opened from a link when they
+close
+
+-[PseudoTerminal
+openTabWithURL:baseProfile:nearSessionGuid:configuration:]
+is in a manual reference counting file, and its makeSession
+block kept the +1 session from
+-newSessionWithProfile:parent: without releasing it.  Every
+tab opened with Cmd-click or Open in New Tab leaked its
+session, screen, web view and WebContent process.
+Autorelease it, as the other callers in the file do.
+
+Test:
+TabLifetimeWitnessTests/testBrowserTabOpenedFromLinkIsFreed
+fails before the fix (webView, session and session.screen
+survive) and passes after.
+
+Issue 13264
+
+2026-12-02: Escape it2 window new --command and reject an
+empty one
+
+2026-12-02: Fix it2 window new ignoring --command (#859)
+2026-12-02: Let it2 connect without a cookie once iTerm2
+trusts the program that ran it
+
+A program that runs it2 over and over, such as Claude Code
+from its hooks, used to cost iTerm2 one request cookie Apple
+Event per call. Under heavy use those piled up and every GCD
+worker ended up stuck in AE.framework (issue 13247).
+
+When signed it2 (identifier it2, same team as iTerm2, not
+sandboxed) sends the request cookie event, iTerm2 now grants
+its parent, identified by PID and start time. A later
+connection from signed it2 with no cookie is accepted when
+its parent holds a grant. The signature check runs off the
+main thread. Grants are forgotten when the server stops or
+starts, the Python API is turned off, the AppleScript auth
+setting or cookie changes, or TCC permissions change.
+
+iTerm2 writes a marker file for each grant beside its
+socket, and it2 tries a cookieless connection only when its
+marker exists and it is signed it2, so iTerm2 doesn't pile
+up refusals. Marker handling never follows symlinks. A
+connection that presents a cookie or key never falls back to
+a grant.
+
+Also: - Listen with a backlog of SOMAXCONN, and have it2
+fall back to asking for a
+  cookie when the socket refuses a connection.
+- When macOS denies it2 permission to send the Apple Event,
+or the request
+  times out, say so instead of blaming the Python API
+  setting.
+
+2026-12-02: Remove the release note for the IntRange
+subtraction fix
+
+The note described a tmux window sized one row or column too
+small, an effect that was modelled but never seen in the
+app.
+
+2026-12-02: Refuse kitty graphics animation frames with an
+error reply
+
+For an image that exists, a frame (a=f) or a composition
+(a=c) got no reply, while kitty loads the frame and replies
+OK, so a program waiting for the reply stalled. Animation is
+not supported, so both are now refused with
+"EINVAL:Animation is not supported" under kitty's rules for
+when to reply (q=1 sends errors, q=2 or more nothing; i=, I=
+and p= as kitty writes them). The a=f refusal carries the
+frame number kitty would choose (r=1 stays 1, anything else
+is 2, since no frames are stored), and a=c none. A frame
+sent in chunks is refused once, after its last chunk, whose
+own r= wins; its chunks are discarded. Animation control
+(a=a) still gets no reply, as in kitty, and a missing image
+still gets ENOENT. Frames with any X=, compositions with any
+C= and animation control with any s= are now accepted, as
+kitty accepts them, instead of being dropped unanswered.
+
+Known departures from kitty: a direct a=T or a=q that
+interrupts a chunked frame abandons the frame (kitty adds it
+to the frame); an explicit a=t chunk during a pending frame
+is treated like a chunk with no a key (kitty replies with
+the first chunk's keys); a non-direct a=f during a pending
+frame is handled under its own keys; an image removed other
+than by a=d between chunks still gets the refusal; an a=f
+with m=1 arriving during an ordinary chunked upload diverts
+that upload's following chunks; errors kitty raises on the
+first or a middle chunk (zero or oversized s= or v=, too
+much data, indexed formats) are sent by kitty at once and
+end its load, while here the refusal comes at m=0; a command
+with no a key reading a file, a temporary file or shared
+memory abandons the frame in both, but kitty then loads it
+as a new frame of that image, while here it is a
+transmission; and a=a during a pending frame acts on the
+image being loaded in kitty, so a=a,i=9,r=3 gets no reply
+there and ENOENT here.
+
+Test: KittyGraphicsReplyTests, failing before the fix and
+passing after, except guards that pass on the old code too:
+q=2 silence, the first chunk's quiet level, a missing image
+with m=1, an a=T abandoning a frame, and clear() forgetting
+a frame. KittyGraphicsParsingTests no longer expects X=, C=
+or s= values outside the documented ones to be dropped.
+
+Swift-Port: kitty-graphics-animation-replies kind=fix
+
+2026-12-02: Count a batch of output that finishes just as
+token execution pauses
+
+The token executor counted a batch's bytes only when it ran
+to the end without stopping. A pause that began during the
+batch's last token (a join from the main thread can pause it
+at any moment) or injected tokens queued by it made the
+executor stop after consuming that token: the batch left the
+queue uncounted, so a framer pane's flow control waited for
+bytes that never came. Such a batch is now counted when it
+stops.
+
+This was why FramerFlowLedgerTests failed under load. Its
+one test that polled against a 5-second deadline,
+testABackgroundSessionCountsWhatItRunsWhileAnotherIsBusy,
+now syncs once, and the two tests that were skipped as flaky
+run again. That they failed for this reason is shown for
+testAPaneSessionRecordsWhatItExecutes and
+testABackgroundSessionCountsWhatItRunsWhileAnotherIsBusy,
+which send bytes and then sync exactly as the race needs,
+and inferred for testBytesThatMakeNoTokensAreStillCounted.
+
+Test: TokenExecutorByteCountTests, failing before the fix
+and passing after.
+
+Swift-Port: framer-flow-ledger-tests kind=fix
+
+2026-12-02: Record the kitty graphics work and the night's
+bugs, claims and notes
+
+This combines two housekeeping commits.
+
+From Record the nights bugs, claims and notes:
+
+claims.md: the units whose closing checks passed tonight
+leave it (the four fix commits of the night, the six of
+2026-12-01 and the Open Quickly fix of 2026-11-30); the
+modern save panel fix is recorded as saved after one review
+round. bugs/: the files naming sources changed tonight are
+checked again, and the file for the kitty placement chain
+with no depth limit is removed, since master now refuses
+chains deeper than kitty's limit of 8. bugs.md: notes on a
+watchdog stopping a cold first test run, a stale precompiled
+header in the full-suite lane, and kitty's escape code
+length limit. owner-queue.md: Q34 item 5 is marked done.
+
+From Record the kitty graphics work: bugs, decisions and
+questions for the owner:
+
+Master gained eight commits that rework kitty graphics to
+match kitty 0.51.1. This brings the migration's records in
+line with them.
+
+Rewritten in bugs/: the replies-and-refusals file now holds
+only what remains (animation replies, a forgotten
+middle-chunk q=, queries during an upload, excess raw data,
+a PNG truncated in a later IDAT chunk, some error texts, a
+compressed PNG without S, strict base64 file names); the
+feature-query file is renamed to cover the indexed formats
+f=8 and f=16 as well, and says that e is now parsed but
+never read; the OSC or APC over 1 MiB file is renamed to the
+OSC case, since an over-long APC is now dropped as kitty
+drops one.
+
+Filed in bugs/, each checked against the tree: kitty images
+in the scrollback lost across the alternate screen; clipping
+and offsets kept in cells across a font size change; the two
+renderers drawing the cursor differently over kitty images;
+small placeholder differences (stacking, anchors out of
+view, diacritics by position, per-cell allocation); kitty
+images not moved by folds, portholes or width changes; CSI S
+in the alternate screen adding lines to the scrollback with
+saving off; and three gaps in saving the screen when a
+command moves the cursor up (after clearing the scrollback,
+inline and sixel images not counted as output, ISO
+protection and kitty images at a fold).
+
+bugs.md: the 256 KiB entry is corrected (an APC never
+exceeds 1 MiB and is dropped past it), the hardening entry
+marks what master fixed, the FramerFlowLedger flaky test
+gets its two new failures and why it depends on timing, and
+the night's dropped chain depth fix is named as such.
+decisions.md: kitty's behavior as the reference over the
+specification, the model adopted, the kept deviations, the
+save-the- screen rules and the file media choices.
+owner-queue.md: Q35 with the open questions and their
+provisional choices; Q34 items 1 and 2 move there and item 3
+is overtaken; Q35 also asks about the three deviations from
+kitty that the orchestrator, not the owner, chose.
+claims.md: the 1 MiB note and the full path of the saved
+save-panel patch. bugs.md's two nullability entries record
+that the night's closing checks of 2026-12-02 passed, and
+the OSC file again records that a malformed unterminated OSC
+and the body of an OSC 1337 File= image are never capped.
+
+Not filed: a suspected reordering of placeholder diacritics
+by Unicode normalization (not possible: all are combining
+class 230), and audit findings 8 and 51, which were not
+observed. Audit finding 53, width changes, was not observed
+either, but the tree shows that resizing makes no call to
+the kitty stores, so it is recorded in the fold file.
+
+
+2026-12-02: Add tests for kitty graphics placement chain
+limits
+
+The checks on a chain of relative placements had tests for a
+chain of nine and for re-parenting onto one, but none for
+the order of the cycle and depth checks or for a chain made
+too deep by re-placing its root.  As in kitty 0.51.1, a
+cycle of 8 parent references is ECYCLE and one of 9 is
+ETOODEEP, because the cycle check comes first at each level;
+and a placement that re-placing the root of its chain leaves
+with 9 levels of parents is not drawn. These tests came with
+the night's own fix for the depth limit, which master
+already had; they pass on master unchanged.
+
+2026-12-02: Reveal the session and run the page's handler
+when a web notification is clicked
+
+A notification posted by a web page in a browser session
+carried only its origin and a webNotification flag. The
+click handler looks for a callback, a URL or a session
+stable ID, found none, and did nothing, and no native code
+ever called the page script's handleNotificationClick. The
+browser now puts the posting session's stable ID and the
+page's notification ID in the user info. A click reveals the
+session through the existing lookup and then passes the ID
+to the session's browser, which calls
+handleNotificationClick with its session secret, so the
+page's click listeners and onclick run. The ID is passed as
+an argument, not spliced into the script.
+
+The page's close event still never fires when the user
+dismisses a banner, since that needs a notification category
+with the custom dismiss action; the impact is small because
+the page's own 30-second auto-close fires close anyway.
+Notification IDs that collide across sessions, frames and
+page loads are filed as a separate bug.
+
+The test drives a real browser session: the page posts a
+notification, the click is delivered as the notification
+center's delegate delivers it, and the test checks that the
+session is revealed and that the page's listener and onclick
+ran for that notification.
+
+Swift-Port:
+2-wrong-behavior-clicking-a-web-page-notification-does-nothing
+kind=fix
+
+2026-12-02: Keep ESC ] and invalid UTF-8 in kitty graphics
+commands
+
+An APC string, which carries kitty graphics commands, went
+through the same string parser as OSC. That parser drops ESC
+] (and the C1 OSC byte with 8-bit controls) inside the
+string, joining the data on either side, and converts the
+string with the terminal's encoding, which gives nil for
+bytes that are not valid UTF-8, so the command was ignored
+with no reply.
+
+kitty 0.51.1 ends an APC string only at ESC \ or BEL and
+keeps every other byte, and decodes the payload up to the
+first byte outside the base64 alphabet. Now ESC ] and C1 OSC
+are kept as data in APC strings only, and an APC string that
+does not convert in the terminal's encoding is decoded as
+UTF-8 with U+FFFD for invalid sequences, which keeps every
+byte before the first invalid one, so the payload ends where
+kitty's does. OSC handling is unchanged.
+
+In tmux mode the APC string becomes the window title, so ESC
+] inside it now shows as ^[] and a title that is not valid
+in the terminal's encoding now comes through with U+FFFD
+instead of nil.
+
+ESC ] in an APC is kept or given back as a pair: when the
+two bytes together would take an APC past the 1 MiB limit,
+even if the ESC alone would fit, the APC is dropped and both
+bytes are given back to be parsed as output, as for any
+other byte past the limit.
+
+Swift-Port:
+2-wrong-behavior-kitty-graphics-commands-are-altered-by-the-apc-parser
+kind=fix
+
+2026-12-02: Skip a nil WebSocket payload and give a
+companion test session a profile
+
+The combined closing-check run of 2026-12-01 failed its
+nullability verdict on five reports outside the empty
+baseline.
+
+- -[iTermWebSocketFrame data] appended self.payload, which
+is nil for
+  the close frame from +closeFrame, to -appendData:.
+  Appending nil did nothing; the call is now skipped for a
+  nil payload, so the encoding is unchanged.
+- Four reports came from
+CompanionTerminalFrameSourceDetachedTests,
+  which sized a session it never gave a profile: the font
+  table and the badge color then read a nil profile. Every
+  app path sets a session's profile, which -setProfile:
+  asserts is non-nil, before -setScreenSize:parent: creates
+  the text view, so the test now gives its session the
+  default profile, as other session tests do.
+
+Both test classes report the five locations under
+sanitizer_tests.sh nullability before this change and none
+after it. Rows in nullability-triage.tsv and section 15 of
+nullability-triage.md; the baseline stays empty. No behavior
+change.
+
+Swift-Port: combined-run-nullability-reports-2026-12-01
+kind=fix
+
+2026-12-02: Keep kitty images when a command moves the
+cursor above its output
+
+With shell integration, a command that moves the cursor
+above its output before drawing anything has the screen
+saved into the scrollback. Images did not count as drawing
+and the save erased like ED 2, so a shown image left the
+screen and images sent but not shown were freed. Showing an
+image now counts as output (a virtual placement does not),
+and the save frees no image with an id; a placement it
+cannot move whole is deleted.  A real ED 2 is unchanged. Not
+fixed here: the command's output start is not moved when ED
+3 erases the scrollback.
+
+Test: nine KittyScreenStateTests; five were seen failing
+before the fix.
+
+Swift-Port: kitty-graphics-after-3j kind=fix
+
+2026-12-02: Read kitty graphics files and shared memory as
+kitty does
+
+Files, temporary files and shared memory honor S, O and o=z,
+ignore m, and open without blocking, so a FIFO cannot hang
+the session. t=f is checked again after opening (F_GETPATH,
+re-resolution) and still refuses files over the budget;
+temporary files and shared memory over the budget are now
+read up to a bound, as in kitty, where they were refused
+before. t=t and t=s get kitty's error texts. An APC over 1
+MiB no longer loses a byte.  Failing before, passing after:
+KittyGraphicsFileMediaTests,
+KittyImageResponseInjectionTests,
+testByteCrossingTheLimitIsPrinted.  Guards passing on the
+parent with only a test hook added:
+testSizeAloneReadsFromTheStart,
+testDeleteWithAnUnknownLetterIsDropped,
+testTemporaryFileAndSharedMemoryAreRemovedAfterAFailedRead,
+testFileReadWithoutASwapLoads (in its one-hook form). The
+guard testDirectoryReplacedAfterOpeningIsRefused pins the
+new device-and-inode comparison: it failed with that
+comparison removed.
+
+Swift-Port: kitty-graphics-file-media kind=fix
+
+2026-12-02: Read kitty graphics commands and answer failures
+as kitty does
+
+A one-pass parser follows kitty's: malformed control data
+drops the whole command; m, C, U and f are numbers; z, H and
+V wrap as in kitty. Failed transmissions get kitty's codes
+and texts, size checked before the old image goes. A direct
+transmission during an upload is its next chunk, the first
+chunk deciding action and reply; a new id is recorded
+without data until it loads. An APC over 1 MiB is dropped.
+Small cleanups in the placeholder redraw path; cells()
+cannot trap.  Tests: KittyGraphicsParsingTests and one
+injection test failed before the fix and pass after; guards
+passing before: testAcceptedEdgeValues,
+testAPCOfExactlyTheLimitIsExecuted,
+testValidPNGVariantsAreAccepted,
+testUploadBegunWithTransmitAndDisplayIsDisplayed, both
+testFileTransmission* tests. Changed to the new behavior:
+KittyGraphicsReplyTests, KittyProtocolRobustnessTests,
+KittyDeletionTests, ImageProtocolSizeTests,
+KittyPlaceholderTests.
+
+Swift-Port: kitty-graphics-parsing kind=fix
+
+2026-12-02: Make kitty Unicode placeholder images match
+kitty
+
+Both renderers find placeholder runs with one scanner
+following kitty's rule. A virtual placement without c or r
+is sized from its image and shows all of it; placeholders
+naming a missing placement draw nothing.  A placement
+relative to a virtual one is drawn from the placeholders on
+screen, kept but not drawn without them, and the legacy view
+redraws in full on any change while one exists. Tall puts no
+longer move images when left and right margins are set.
+Tests: each finding's tests in KittyPlaceholderTests,
+KittyGeometryTests and KittyPlaceholderLegacyRangeTests
+failed before the fix and pass after; tests labelled guards
+pass before and after and were seen failing on deliberate
+mutants. The text view's call to the redraw decision has no
+test.
+
+Swift-Port: kitty-graphics-placeholders kind=fix
+
+2026-12-01: Place, size and stack kitty graphics images as
+kitty does
+
+Cells covered follow kitty's effective rows/columns (real
+image size, clipped crop, c/r, X/Y clamped) for drawing,
+cursor, deletes and scrolling.  The cursor moves cols right
+and rows-1 down, wrapping and scrolling as kitty's
+scroll_past_image does, moving images alone past its line
+bound; s/v are ignored for PNG and an s/v over 32 bits drops
+the command; children use their own X/Y and follow a parent
+clipped at a region top; equal z orders by image then
+placement creation; z >= 0 draws over text; both renderers
+add the left margin.
+
+Test: KittyGeometryTests, the changed ImageProtocolSizeTests
+and KittyPlaceholderSourceCropTests, failing before the fix
+and passing after.  Swift-Port: kitty-graphics-geometry
+kind=fix
+
+2026-12-01: Make kitty graphics follow the screen as kitty
+does
+
+One image store served both screens; ED 2 and RIS kept
+placements; ED 3 and region, SD and RI scrolls left them at
+stale lines; ED 2 pushed too many rows; font changes kept
+stale frames. Now each screen has its own store, kept on its
+rows while hidden; ED 2 and RIS delete on-screen placements
+(on the main screen after the text moves to history); ED 3
+shifts them with their text; scrolls move and clip them as
+kitty; and cell size changes redraw.  Test:
+KittyScreenStateTests, failing before the fix and passing
+after; the tests whose comments say they pass with or
+without this change are guards.
+
+Swift-Port: kitty-graphics-screen-state kind=fix
+
+2026-12-01: Make kitty graphics delete commands match kitty
+
+Lowercase deletes freed image data, a=d removed scrollback
+and virtual placements, deletes by position or z hit virtual
+placements and chose a relative placement by where it was
+drawn, d=i with no id deleted, A, C, P, Q, X, Y and Z never
+freed images, a delete did not abort an upload, id-less
+images shared a p= placement, and lookups by number missed
+an unloaded image. As in kitty, a removed parent's children
+now stay until the next draws rebuild, which removes them
+and frees images left bare.  Test: KittyDeletionTests,
+KittyDeletionScreenTests, failing before the fix and passing
+after; testChildsImageThatGainedAPlacementIsNotFreed and
+testChildsImageSentAgainIsNotFreed are guards that pass
+before and after.
+
+Swift-Port: kitty-graphics-deletion kind=fix
+
+2026-12-01: Fix kitty graphics crash, hangs and memory
+growth from image lifetimes
+
+Parents were re-resolved by id pair, so eviction could form
+a cycle and overflow the stack; chains had no depth limit;
+every put rebuilt every draw; retransmits and id-less images
+kept uncounted bitmaps. As in kitty, placements now belong
+to their image, one per placement id, and parents are held
+by identity; chains over 9 get ETOODEEP; a retransmit
+deletes the old image when it starts; quota and eviction
+take dependents along; draws rebuild once per read;
+placements go when their own rows leave scrollback.  Test:
+KittyPlacementLifetimeTests and
+KittyPlacementLifetimeScreenTests; each finding's tests fail
+before the fix (unfixed code plus test counters) and pass
+after, and the tests marked as guards pass both before and
+after.
+
+Swift-Port: kitty-graphics-lifetimes kind=fix
+
 2026-12-01: Record the migration's bugs, claims, decisions
 and notes
 
