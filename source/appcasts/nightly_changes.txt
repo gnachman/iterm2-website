@@ -1,3 +1,692 @@
+2026-12-03: Honor fileDropCoprocess on remote sessions and
+offer it in Paste File dialog (#858)
+
+Fixes https://gitlab.com/gnachman/iterm2/-/issues/13254
+2026-12-03: Act on all selected tabs from the tab context
+menu (#861)
+
+* Move several selected tabs to a new window at once
+
+When the right-clicked tab is one of two or more selected
+tabs, its context menu offers Move N Tabs to New Window in
+place of Move to New Window. Window > Move Tab gets a
+matching item that acts on the current selection, names how
+many tabs it moves, and is enabled only when there is one.
+With no terminal window in the responder chain the app
+delegate validates it, so it shows its plain title,
+disabled, instead of the last count.
+
+The selected tabs move in window order into one new window,
+which becomes key with the same tab active. It reuses the
+group tear-off path: -it_moveTabToNewWindow:ungroup: makes
+the window from the first tab and the rest follow with
+-insertTab:atIndex:. A group whose tabs all move goes along
+intact (a sub-group without its parent becomes top-level
+once the new window exists); a tab whose group only partly
+moves leaves it, since a group can't live in two windows.
+Nothing is offered when every tab or a pinned tab is
+selected, while the tab bar is searched, or when the layout
+is locked.
+
+iTermTabsToNewWindowPlan decides which tabs move and what
+happens to their groups so that can be tested without
+windows. The action lives in a Swift extension,
+PseudoTerminal+MultiTabActions.swift, which reaches the
+existing helpers it needs through PseudoTerminal+Private.h.
+The count title is a String Catalog plural, translated for
+every language in the catalog.
+
+* Make a selected tab's context menu act on every selected
+tab
+
+When the context menu is opened on one of several selected
+tabs, these items act on the whole selection, in window
+order:
+
+- Close N Tabs: one confirmation for all of them through the
+existing
+  -closeTabs:confirmWith:... path, so pinned tabs, running
+  jobs, the multiple-sessions setting and Don't ask again
+  work as for Close Other Tabs. A tab that closed while the
+  menu was open is skipped.
+- Duplicate N Tabs: copies go after the last selected tab
+(after its
+  whole group if it is in one), in order, and join their
+  tab's group as a single duplicate does. With duplicated
+  tabs not opening next to the original, they go where new
+  tabs go, as one copy would; that placement is shared with
+  -addTabAtAutomaticallyDeterminedLocation: so the two can't
+  drift apart. Copies are pinned only if every selected tab
+  is.
+- Close Other Tabs keeps every selected tab (pinned tabs are
+still
+  spared).
+- Pin N Tabs / Unpin N Tabs follow the right-clicked tab,
+each with its
+  whole group, keeping their order.
+- Tab Color (swatches and the picker) colors every selected
+tab. The
+  picker holds them weakly, and colors nothing if they have
+  all closed.
+- Save N Tabs as Window Arrangement saves one window with
+the selected
+  tabs, with the active tab selected if it is one of them. A
+  group is kept only if all of it is selected, and a
+  sub-group saved without its parent becomes top-level.
+
+Rename Tab, Edit Session, New Tab to the Right/Below and
+Close Tabs to the Right/Below still act on the right-clicked
+tab. With no selection the menu is unchanged.
+
+iTermTabSelectionTargets decides which tabs, where copies go
+and what happens to groups; the group rule is shared with
+iTermTabsToNewWindowPlan, whose candidates now also say
+whether a tab is a tmux tab (tmux tabs can't be duplicated
+or pinned, so a selection holding one offers neither). The
+actions join Move N Tabs to New Window in
+PseudoTerminal+MultiTabActions.swift; the menu items are
+built in the existing Objective-C menu method.
+
+* Note the selected-tab actions and add manual test steps
+
+Add the release note and the steps for checking by hand the
+actions on several selected tabs: Move N Tabs to New Window
+(context menu and Window menu, with groups), and Close,
+Duplicate, Close Other Tabs, Pin, Tab Color and Save as
+Window Arrangement.
+
+* Match existing wording in the selected-tab action
+translations
+
+Spanish, Catalan and Italian now word Move N Tabs to New
+Window (and Catalan's Move Selected Tabs to New Window) the
+way the existing Move Tab to New Window item does, and the
+Thai Save N Tabs as Window Arrangement loses a stray space
+that split the phrase.
+
+* Set the active tab explicitly in the selected-tab action
+tests
+
+Tests that select tabs with Shift-click and then depend on
+which tab is active now make that tab active themselves, so
+they hold whether or not Shift-click switches to the clicked
+tab. The manual test steps say the same.
+
+* Act on a tab selection that leaves out the displayed tab
+
+The selection can now leave out the tab on show, so every
+selected-tab action has to work without it. Most already
+did, since they act on the selected tabs in window order and
+never look at the active tab; this adds tests for each of
+them with a selection that excludes it.
+
+Close Other Tabs closes the tab on show when it isn't
+selected. The tab view then shows a neighbor, which could be
+a pinned tab nobody selected, so the first selected tab is
+shown instead.
+
+Moving such a selection makes its first tab active in the
+new window and leaves this window showing its tab.
+Right-clicking a tab outside the selection still acts on
+that tab alone and leaves the selection as it is.
+
+* Let tests set the tab bar's multiple selection directly
+
+multiSelectedTabViewItemsForTesting replaces the selection
+without clicking, so tests of what acts on a selection need
+not reach into the bar's ivars.  The Cmd-click selection
+change adds the same property.
+
+* Set the selection in the selected-tab action tests through
+the testing hook
+
+The tests reached into the tab bar's private multiSelection
+ivar with KVC.
+
+* Show the first kept tab before Close Other Tabs closes the
+tab on show
+
+When the tab on show was outside the selection, Close Other
+Tabs closed it first and only then showed the first selected
+tab. Closing it switched to a neighbor, which expanded a
+collapsed group next to it, and a tmux tab closes only
+later, so the fix-up afterwards could land on an unselected
+pinned tab.
+-closeTabs:confirmWith:skippingPinned:alwaysConfirm:beforeClosing:
+now runs a block once the user has confirmed and before any
+tab closes, and Close Other Tabs shows the first kept tab
+there.
+
+The tests cover a collapsed pinned group next to the tab on
+show, with the tab to the left and to the right chosen after
+closing, and that the selection ends when another tab is
+shown and lasts when the tab on show is kept. The test
+window can't host a tmux tab, so the deferred tmux close is
+in the manual test.
+
+* Show Move N Tabs to New Window disabled when the selection
+can't move
+
+When several tabs were selected but couldn't move together
+(a pinned tab was selected, every tab was, the layout was
+locked, or the bar was being searched), a selected tab's
+context menu silently fell back to moving that tab alone. It
+now shows the selection's move item, disabled.
+
+* Count the tabs Pin N Tabs and Unpin N Tabs actually change
+
+The count was the number of selected tabs, but pinning skips
+tabs already pinned and takes the rest of each tab's group
+along, as Pin Tab does (unless the group holds a tmux tab).
+TabSelectionTargets now counts the tabs that change, and the
+item isn't offered when none would.
+
+Translator comments on the selected-tab keys no longer say
+the tabs were selected by Shift-clicking, since Cmd-click
+selects them too.
+
+* Set the selection in the move-to-new-window tests through
+the testing hook
+
+The tests reached into the tab bar's private multiSelection
+ivar with KVC.
+
+* Clear the Shift-click anchor when tests set the tab
+selection
+
+The testing hook replaced the selection but kept the old
+anchor, so a later Shift-click could extend from a tab
+outside it. It now also refreshes the bar, as the Cmd-click
+change's version of the hook does.
+
+* Test more of the selected-tab actions
+
+Cover the manual checklist steps a test can prove: the
+Window menu's Move Selected Tabs to New Window sits under
+Move Tab and moves the selection; a whole group keeps its
+color, a whole parent group keeps its sub-group nested, and
+tabs of a group collapsed after selecting stay behind;
+moving leaves nothing to undo; with no selection every item
+acts on the clicked tab; Pin and Close Other Tabs are
+disabled during a tab bar search and Pin in a sorted bar;
+the Russian titles use the right plural forms for 2, 3 and
+5; a single tab's color picker colors only it; and a saved
+arrangement restores the selected tabs in order with the
+active tab on show and only whole groups.
+
+* Keep only the selected-tab action checks tests can't make
+
+The rest of the manual checklist is now covered by
+ModernTests. What is left needs the real app, real processes
+or a tmux server: the new window becoming key, a running job
+named in the close warning, and tmux tabs.
+
+* Test the new window's ordering and closing a tab running a
+job
+
+Moving selected tabs to a new window brings it in front of
+every other window and makes it the current terminal; its
+key status is checked only when the test host happens to be
+the active app, which it can't make itself.  Closing a
+selection that holds a tab running `sleep` asks once, names
+the job, keeps every tab open and selected on Cancel, and
+closes them on Close.  The job runs in a real session, so
+these need ITERM2_ONSCREEN_TESTS=1.
+
+* Test the selected-tab menu with real tmux tabs
+
+TmuxTabSelectionEndToEndTests attaches to a private tmux
+server with tmux -CC, as TmuxWorkgroupEndToEndHarness does.
+A selection of tmux tabs has no Duplicate item. Close Other
+Tabs with the tab on show outside the selection shows the
+first selected tab at once and keeps it on show while the
+tmux tabs close, which happens only once tmux reports their
+windows gone, and after.
+
+The manual test keeps only that the new window from Move N
+Tabs to New Window becomes key, which needs the app to be
+active.
+
+* Free the windows test fixtures close before opening the
+next
+
+A closed terminal window is freed only after the run loop
+has run, and only if no newer window has been made first.
+Once a test's setUp made its window, the window the previous
+test closed lived, with all its views, until the run ended,
+so a batch of on-screen tests piled up hundreds of them and
+each window took longer to make and lay out than the one
+before: a tint test went from about 99 to over 200 seconds,
+and a tmux test from 2 to 2,870. TerminalWindowTestFixture
+now runs the run loop before making a window until the
+windows earlier fixtures closed are gone, giving up after
+five seconds on one a test still holds.
+
+* Free a closed fixture's window while the fixture object
+lives on
+
+A test that closes its fixture and assigns a new one to the
+same property still holds the closed fixture while the new
+one is made, and the fixture held its terminal, and so its
+window, strongly. The wait for closed windows then gave up
+after five seconds and the window was never freed. close()
+now lets go of the terminal.
+
+* Compare the new window only with normal-level windows
+
+A floating window another test left open stays in front of
+every normal window, and would fail the check that the new
+window comes to the front.
+
+* Let tests have the fixture wait for windows they close
+themselves
+
+A window a test opened through the app and closed itself was
+not waited for, so the next fixture's window could be made
+while it was still alive.
+
+* Have the fixture wait for the windows the move tests close
+themselves
+
+* Share the tmux harness's tear-down with the tmux tab
+selection tests
+
+The tab selection tests closed the gateway windows but
+didn't wait for the tmux windows to close or close those
+left without a session, so one could linger into later
+tests. Both classes now end their gateways the same way, and
+the fixture waits for every window closed there to be freed.
+
+* Find the tmux Kill button by its localized title
+
+* Deactivate the test host after a selected-tab action test
+activates it
+
+Launching a real process can activate the app, and an active
+host fails later tests that expect it inactive. Deactivate
+in tearDown the same way TabBarSearchWindowTests does.
+
+* Wait only for windows closed in earlier tests
+
+A window a test closes can't be freed until the test ends,
+because the test's autorelease pool still holds references
+to it. So a test that closed its fixture and made a new one
+waited the full five seconds for nothing. The fixture now
+counts finished tests and, before making a window, waits
+only for windows closed in earlier tests; one closed in the
+current test is left for the next test's first fixture.
+
+The fixture tests check that replacing a fixture in a test
+makes a new window, and that the window it closed is freed
+by the next test.  2026-12-03: Show unserializable and
+unparseable API calls in the Script Console
+
+A response that failed to serialize had no payload, so the
+Calls tab dropped it. Fall back to describing the message
+itself. When stored bytes fail to parse, show the error and
+byte count instead of an empty body.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-03: Describe API messages only when the Script
+Console shows them (#847)
+
+* Describe API messages only when the Script Console shows
+them
+
+Every API message was formatted as text on the main thread
+and the text was kept, 100 per connection for up to 200
+finished connections. A response with a session's contents
+is megabytes of text. Keep the serialized message, which was
+already computed to send it, and format it on demand.
+
+* Keep the first description when the Script Console rereads
+a call
+
+* Reuse WebSocket request data and defer Script Console
+timestamps
+
+Carry the received bytes through transaction dispatch and
+replay. In-process requests have no wire data, so serialize
+them on the execution queue.
+
+Skip missing payloads in both directions and log the reason.
+Record the call time immediately and format it with the
+message on first read.  2026-12-03: Bring the migration
+documents up to date for 2026-12-02 and 2026-12-03
+
+owner-queue.md: the owner's answers on kitty graphics, and
+the stacked web notification click that still needs a
+hands-on check.
+
+bugs/: twelve new files from the cursor work, mostly places
+where the GPU and legacy renderers draw the cursor
+differently (copy mode, HDR text under a fading cursor, the
+outline setting, the bar cursor's shadow, the cursor guide
+above text, thin strokes, a glyph reaching into an empty
+cursor cell) and two right-to-left lookups that read the
+wrong cell. Also kitty animation frames sent in chunks, and
+the save panel's remembered remote folder, which is stored
+without its host.
+
+bugs/: the move tab to window fix is now to declare tab_id
+as an optional argument; the kitty replies file is corrected
+and extended; line numbers are corrected in the right-margin
+pending wrap, kitty clipping and long OSC files; the reload
+browser trigger file is removed because that bug was fixed
+elsewhere.
+
+bugs.md: a keystroke serialization test that failed once in
+a parallel run and passes alone; the two closing-check
+reports of 2026-12-03 (a nil set at
+iTermSessionFactory.m:282 under the nullability check, the
+iTermSlowOperationGateway ready race under the thread
+sanitizer); and recurrences of the run_tests.expect watchdog
+during a cold compile and of the stale precompiled header.
+
+claims.md: the save panel directory fix is landed, closing
+checks pending.
+
+2026-12-03: Open save panels in the suggested or remembered
+folder
+
+iTermModernSavePanel's iTermDirectoryURLSetting conformance
+assigned its stored directory to itself (`_directoryURL =
+directoryURL`) and dropped its argument. Every caller that
+suggests a directory goes through that setter:
++[NSSavePanel(iTerm) setDirectoryURL:onceForID:savePanel:]
+for Save Selected Text, Save Image As, Save Command & Output
+and the screenshot panel's Save As, and +[iTermSavePanel
+newSavePanelWithOptions:...] for the folder remembered from
+the last save (Save Contents, Log to File, and the profile,
+window arrangement and recording exports). All of them
+opened wherever the system save panel was last.
+
+The setter now stores its argument. The system save panel
+also gets the directory when no host is preferred (the
+screenshot panel's Save As and Log to File), since such a
+directory comes from a local caller; a panel that prefers a
+remote host still does not hand its path to the local panel.
+The decision is factored into applyDirectory(toSystemPanel:)
+so the tests can check it without showing a panel.
+
+Tests: iTermModernSavePanelTests, seen failing (4 of 6, nil
+directory) with the one-line setter bug restored and passing
+with the fix. Whole suite passed in the gate lane.
+
+A save made over SSH is remembered without its host and now
+reaches the local panel; that is filed separately as
+2-wrong-behavior-save-panel-remembers-a-remote-folder-as-a-local-one.
+
+Swift-Port:
+2-wrong-behavior-modern-save-panel-ignores-the-suggested-directory
+kind=fix
+
+2026-12-03: Fade the character under a smoothly blinking
+block cursor in the legacy renderer as the GPU renderer does
+
+With Smooth Blink on, the legacy renderer drew a fading
+cursor at the fade alpha with the copy operation: the cell's
+pixels were replaced by see-through ones, which hid the
+cell's color, a cursor guide, a badge or a background image
+under a cursor of any shape, and a block cursor's character
+stayed in the cursor's text color for the whole fade, drawn
+over the text pass's glyph, and then changed to its own
+color at once.  The GPU renderer blends every cursor shape
+over what is already there by the fade alpha, and draws a
+block cursor's character once, in a color between its
+displayed color and the cursor's text color by the same
+fraction.
+
+The legacy renderer now decides once per frame whether the
+cursor is drawn and at which alpha. A fading cursor of any
+shape is drawn with source-over, so it mixes with what is
+under it as in the GPU renderer; the cursor's fills pass the
+context's operation explicitly, because NSRectFill and
+NSFrameRect always copy. While a block cursor fades over a
+cell that holds a character, the text pass leaves that cell
+out of the cursor's line with an even-odd clip, and the
+cursor draws its character once, at full opacity, as it
+draws the character on a cursor that does not fade, but in a
+color between the displayed color (the attributed string
+builder's choice for that cell: selection, find match,
+minimum contrast, faint text, dimming) and the cursor's text
+color, mixed in extended sRGB so that a Display P3 color is
+not clamped. Thin strokes and the HDR text check are decided
+against the cell's background mixed toward the fill by the
+fade alpha, and HDR text gets its boost back as the cursor
+fades out. At alpha 1 the character's color, coverage and
+weight are those of a cursor that does not fade, and near
+alpha 0 those of the text pass, so neither end of the fade
+jumps. An empty cell is not left out, so what reaches into
+it from a neighbor stays under the fill.  On a line with
+right-to-left text, whether the cell is empty and the color
+it fades from come from the character that screen cell
+shows. A cursor that does not fade takes none of this; with
+an image placed at the cursor, whose fade the previous
+commit handles, the drawing is as before.
+
+The color mixing is a static C function next to the drawing
+code: Swift would need a new file in the project, and the
+existing Swift mixing function belongs to the image layering
+type of the previous commit. The rest reads the drawing
+helper's ivars, so it stays in Objective-C.
+
+With font smoothing on, Core Graphics thickens a glyph by an
+amount that depends on its color, so the character drawn in
+the mixed color covers somewhat different pixels from the
+text pass's glyph; it is still drawn once.
+
+Test: LegacyCursorFadeTests and
+LegacyCursorFadePartialRedrawTests (the same tests far down
+a session with scrollback, redrawing only the rows around
+the cursor as the view does for a blinking cursor), failing
+before the fix and passing after: every pixel of the cell
+for plain, bold, selected, underlined and struck-through
+text, a box-drawing character, taller cells, 2x and each
+thin strokes setting; no jump at either end of the fade for
+each thin strokes setting with a light and a dark cursor,
+for faint text, HDR Text and a Display P3 cursor text color;
+the overhang into an empty cursor cell; the cursor after a
+line of right-to-left text, also with minimum contrast on
+black text on white; underline and bar cursors mixed over a
+red cell and a cursor guide; and a guard that cursors that
+do not fade never take the new path. MetalCursorFadeTests
+holds the GPU renderer's cursor renderers to the same
+background values, including underline and bar cursors, and
+passed before.
+
+Swift-Port: legacy-smooth-blink-fade kind=fix
+
+2026-12-03: Layer the cursor with kitty graphics images as
+kitty does, in both renderers
+
+kitty draws a block cursor as its cell's background, under
+every image with z of -1073741824 or more (placeholder
+images have z -1), and draws the other shapes with the text,
+under images with z of 0 or more only.  The legacy renderer
+drew a block cursor over direct images, the hollow cursor
+and the cursor's shadow and outline over images with z of 0
+or more, and underline and bar cursors under placeholder
+images. The GPU renderer drew a block cursor over images
+with z from -1073741824 to -1 and over placeholder images,
+and the hollow cursor and the shadows over images with z of
+0 or more.
+
+A block cursor now has those images drawn again over it,
+clipped to its cell (a scissor rectangle on the GPU). The
+hollow cursor, the shadow and the outline are drawn before
+the images over the text when an image overlaps the exact
+rect they are drawn in, so translucent images are drawn
+once; both renderers use that rule. Underline and bar
+cursors in a placeholder cell are drawn after the text in
+the legacy renderer. When a block cursor fades over such an
+image, both renderers draw it opaque in its color (HDR white
+included, with the legacy boost scaled by the fade) mixed
+over the color painted in the cell, draw the image once over
+it, and draw the character as the GPU renderer does.
+
+The GPU driver's choices (the color painted in the cell,
+which cursor part is drawn after the text, and whether it
+goes before the images) come from Swift functions the tests
+call with the same per-frame values. The legacy renderer's
+new code stays in iTermTextDrawingHelper because it reads
+that object's state, and the driver keeps thin glue that
+uses its renderers.
+
+Test: KittyLegacyCursorLayeringTests,
+KittyLegacyCursorLayeringPartialRedrawTests (the same tests
+with scrollback, redrawing only the rows around the cursor,
+plus a fading cursor's refill over a colored cell compared
+between a full and a partial redraw) and
+KittyMetalCursorLayeringTests.
+
+Swift-Port:
+2-wrong-behavior-the-two-renderers-draw-the-cursor-differently-over-kitty-images
+kind=fix
+
+2026-12-03: Find the cursor cell's background on partial
+redraws in the legacy renderer
+
+The legacy renderer looked for the cursor's row among the
+background runs at the cursor's screen row plus the first
+row being redrawn, but the runs are numbered by absolute
+line. The two agree only on a full redraw scrolled to the
+bottom. A blinking cursor redraws only the rows around
+itself, so on those frames the cursor cell's background was
+not found (or came from another row near the top), and the
+key drawn in place of the cursor at a password prompt, which
+is light over a dark cell and dark over a light one,
+switched to the dark key on every blink. The row is now the
+cursor's screen row plus the number of scrollback lines, as
+everywhere else the cursor's absolute row is used.  The cell
+within the row is found by the cursor's screen column, which
+on a line with right-to-left text differs from its logical
+column.
+
+The cursor drawing test support can now put scrollback above
+the screen and redraw only the rows around the cursor, as
+the view does for a blinking cursor.
+
+Test: LegacyCursorCellBackgroundTests, failing before the
+fix (white against black in the key's pixels between a full
+and a partial redraw) and passing after.
+
+Swift-Port: legacy-cursor-cell-background kind=fix
+
+2026-12-03: Draw the GPU renderer's hollow cursor with even
+lines on double-width cells
+
+The hollow box an unfocused window shows as the cursor is
+drawn by the GPU renderer from a texture made at one cell's
+size. Over a double-width character that texture is
+stretched across two cells, so the box's side lines came out
+twice as wide as its top and bottom lines. The texture is
+now made at the size of the quad it is drawn in, so every
+line is one point wide, as in the legacy renderer. The
+renderer keeps one texture per size and scale it has drawn
+(four at most), so a cursor moving between single- and
+double-width cells does not make a new texture on every
+move, and a texture made at one scale is not reused at
+another, where its lines would have the wrong width.
+
+Test: MetalHollowCursorLineTests, failing before the fix for
+the double-width case and passing after. Its cell spacing
+cases and LegacyHollowCursorLineTests (the legacy renderer
+always drew even lines) passed before too and guard the same
+values in both renderers.  LegacyHollowCursorLineTests also
+runs at 2x.  MetalHollowCursorTextureCacheTests counts the
+textures made; its reuse test failed with one texture kept,
+and its scale test failed (lines of one pixel at 2x) with
+the size alone as the key.
+
+Swift-Port: gpu-hollow-cursor-lines kind=fix
+
+2026-12-03: Use the long form of user in the Japanese Set
+Hostname trigger placeholder
+
+The Japanese translation of Trigger.SetHostname.Placeholder,
+added with the trigger placeholders' localization, wrote
+user in its short form, which
+JapaneseUserTerminologyTests.testJapaneseUsesLongFormOfUser
+forbids, so that test failed on every run.
+
+Swift-Port: japanese-set-hostname-placeholder-user kind=fix
+
+2026-12-02: Make the request-cookie test wait for the
+command's deferred reply
+
+"Let it2 connect without a cookie once iTerm2 trusts the
+program that ran it" made the request cookie command suspend
+itself, check the sender's signature off the main thread,
+and deliver the cookie later through
+resumeExecution(withResult:). performDefaultImplementation
+now returns nil, so the test that read the cookie from its
+return value failed. The test now uses a subclass that
+records the deferred reply and waits on an expectation
+fulfilled when the reply arrives.
+
+Swift-Port: request-cookie-test-deferred-reply kind=fix
+
+2026-12-02: Show kitty graphics images in the indexed color
+formats
+
+kitty's f=8 sends one byte per pixel, an index into the
+terminal's color palette, and f=16 adds an alpha byte.
+iTerm2 dropped such a command without a reply. The index
+bytes are now kept and made into an RGBA image with kitty's
+special colors at 248 to 255. A color change marks the
+palette stale and asks for a frame; in the frame's sync,
+after the new configuration, each drawn image is made again
+once with a new texture identifier, as kitty recolors at
+draw time. Animation on indexed images gets kitty's replies.
+The new ObjC needs the screen's private state.
+
+Test: KittyIndexedColor{,Screen,Session}Tests, failing
+first.
+
+Swift-Port:
+2-wrong-behavior-kitty-graphics-feature-queries-and-indexed-color-formats-are-not-supported
+kind=fix
+
+2026-12-02: Answer kitty graphics feature queries
+
+A program asks which kitty graphics features a terminal has
+with a query that names an action in its e key. iTerm2
+handled it as an ordinary query of an empty image and
+replied with an error, so programs concluded that Unicode
+placeholders, C=1 and relative placements were missing.
+Feature queries are now answered as kitty answers them, from
+one table beside the key parser listing what iTerm2
+supports, before anything is loaded and without disturbing
+an upload in progress. Animation, N and d=f are left out.
+
+Test: KittyFeatureQueryTests and KittyFeatureTableTests,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-graphics-feature-queries-and-indexed-color-formats-are-not-supported
+kind=fix
+
+2026-12-02: Advance every array a coalesced group executed;
+count paused batches once
+
+A coalesced group's gang token runs every remaining token of
+its arrays, but consuming it advanced each array by one
+token and the queue removed one head array per finished
+array, so text followed by a tmux passthrough sequence in
+one read could run twice, be dropped, or crash. Consuming a
+gang now consumes all its arrays; removal takes the leading
+finished run, by identity. The executor also reread the
+paused state after stopping for a pause, counting an
+unfinished batch twice if the pause had just ended; it now
+uses the value the loop saw.  Test: the
+TwoTierTokenQueueCoalescing, TokenQueueCoalescingEndToEnd
+and TokenExecutorByteCount tests, failing before the fix and
+passing after.
+
+Swift-Port: token-queue-coalescing kind=fix
+
 2026-12-02: Let API scripts create sessions from a profile
 GUID
 
