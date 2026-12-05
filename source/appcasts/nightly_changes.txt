@@ -1,3 +1,970 @@
+2026-12-04: Add 3.7.10beta3 release notes
+
+2026-12-04: Add RLog to diagnose missing images in session
+ended banner
+
+2026-12-04: Fix a bug where the flashing bell indicator was
+too small
+
+2026-12-04: Add release note and translations for the file
+drop coprocess fix
+
+Issue 13254. Translates the Run File Drop Coprocess button
+added in the previous commit.
+
+2026-12-04: Withdraw the browser navigation offer when the
+installer shows its browser step
+
+Try It Now enters the Claude Code workgroup before opening
+the installer, so the one-time browser navigation
+announcement was queued before the installer's Show Pages in
+Browser step could mark it offered. Someone who went through
+setup without choosing the browser then saw the offer
+anyway. The installer now takes back a showing or queued
+offer when it reaches that step.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-04: Show the bar neighbor when moving the active tab
+out of a sorted bar
+
+When the tab bar is sorted by status or directory, moving
+the active tab to a new window now shows the tab next to it
+in the bar rather than its neighbor in window order. A
+sorted bar shows no groups, so the collapsed group
+preference is skipped there. The sorted-order lookup is
+shared with the close-tab replacement delegate.
+
+2026-12-04: Keep collapsed groups closed when moving the
+active tab with others
+
+When Move N Tabs to New Window took the active tab, each tab
+that left let the tab view select a neighbor. That could be
+another tab about to move or a tab in a collapsed group, and
+selecting a tab expands its group and clears its new-output
+mark. Now the window shows the nearest tab that stays before
+anything moves, preferring one no collapsed group hides, in
+the direction the tab view would go.
+
+Also move the Objective-C that #861 added into Swift:
+-newTabsOpenAtEnd and
+-indexForNewTabAtAutomaticallyDeterminedLocation go to the
+PseudoTerminal extension, and the app delegate's placeholder
+-moveSelectedTabsToNewWindow: goes to its Swift extension.
+
+2026-12-04: Disable View > Show Annotations when there are
+no annotations
+
+Since the check mark follows whether any annotation is
+shown, a session with no annotations showed the item enabled
+but never checked, so choosing it appeared to do nothing.
+PTYTextView now enables the item only when it has at least
+one note view, hidden or not, and leaves it unchecked
+otherwise. The toggle already did nothing with no
+annotations, so a key equivalent cannot reach a different
+outcome.
+
+Test: PTYTextViewShowAnnotationsMenuTests/
+testNoAnnotationsIsDisabledAndUnchecked, failing before the
+fix and passing after.
+
+Swift-Port: show-annotations-disabled-without-annotations
+kind=fix
+
+2026-12-04: Bold the HDR cursor's character only while it is
+brighter than white
+
+With the HDR cursor and Smooth Blink on, the character on a
+block cursor stayed bold through the whole fade, even when
+the faded cursor was far dimmer than white, and snapped to
+its regular weight when the cursor stopped being drawn. Both
+renderers now ask one Swift function,
+iTermHDRCursorBoldCharacter, whether the cursor's HDR white
+times the fade alpha is above white, and bold the character
+only then. A steady HDR cursor brighter than white is bold
+as before; one whose white is not above white is not bold.
+The GPU row cache already skips the bold row, so a cached
+row is always the plain one.
+
+Test: HDRCursorBoldCharacterTests and
+LegacyHDRCursorBoldCharacterTests, failing before the fix
+and passing after.
+
+Swift-Port: hdr-cursor-bold-only-above-white kind=fix
+
+2026-12-04: Bring the bug folder up to date after the day of
+fixes on 2026-12-03
+
+bugs/: eleven new files from the day's reviews: two smart
+cursor color bugs (the GPU reads neighbors from the wrong
+rows when scrolled back; neither renderer sees the cell
+right of the cursor), thin strokes on saturated backgrounds,
+the copy mode cursor on right-to-left lines, three HDR text
+differences under a fading cursor, the GPU cursor cell's
+dual-mode background, mark ranges left behind by a
+scrollback clear, private text in the retrospective log, and
+unclamped special exception font sizes.
+
+bugs/: the bugs skipped during the day now say why and carry
+the question for the owner: the long OSC, saving the screen
+under ISO protection, the session picker popover, the scroll
+wheel offer, and four cursor differences between the
+renderers. Wording that called the cursor layering work
+pending is corrected, with line numbers reread.
+
+2026-12-04: Bold the HDR cursor's own character on
+right-to-left lines
+
+With an HDR cursor, both renderers draw the character under
+a block cursor bold. On a line with right-to-left text they
+set the bold bit at the column where the cursor is
+displayed, in the line stored in logical order, so another
+character was bolded and the cursor's own was not. Both now
+bold the cell at the cursor's logical column.
+
+Test:
+LegacyRightToLeftCursorCharacterTests.testHDRCursorBoldsTheCursorsOwnCharacter,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-rtl-hdr-cursor-bolds-the-wrong-character
+kind=fix
+
+2026-12-04: Draw the cursor with its own character on
+right-to-left lines
+
+On a line with right-to-left text, both renderers read the
+character under the cursor at the column where the cursor is
+displayed, from the line, which is stored in logical order,
+so they used another cell's character. That character
+decided whether a block cursor is two cells wide, the smart
+cursor color, and in the GPU renderer the cell's background
+under the cursor. Both now read the cursor's own cell at its
+logical column and keep the displayed column only for the
+box.
+
+Test:
+LegacyRightToLeftCursorCharacterTests.testSmartCursorColorComesFromTheCursorsOwnCharacter,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-rtl-cursor-reads-the-character-at-its-visual-column-from-the-logical-line
+kind=fix
+
+2026-12-04: Put the GPU bar cursor's shadow beside a wide
+bar, not inside it
+
+With Cursor Shadow on and the bar cursor wider than one
+point, the GPU renderer offset the one-point shadow by its
+own width instead of the bar's, so it lay inside the bar. It
+is now offset by the bar's width, as the legacy renderer and
+the underline shadow already do.
+
+Test: MetalBarCursorShadowTests.testShadowIsBesideAWideBar,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-gpu-bar-cursor-shadow-overlaps-a-wide-bar
+kind=fix
+
+2026-12-04: Hide the whole regular cursor in copy mode with
+the GPU renderer
+
+In copy mode the legacy renderer draws only the copy mode
+cursor. The GPU renderer hid only the underline, bar or
+block and still drew the cursor shadow, the hollow box of a
+window that is not key, the key at a password prompt, and
+the character under a hidden block cursor in the cursor's
+text color. Both renderers now decide through one function
+that the regular cursor is not visible in copy mode.
+
+Test:
+RegularCursorVisibilityTests.testCopyModeHidesTheRegularCursor,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-gpu-renderer-draws-cursor-parts-in-copy-mode
+kind=fix
+
+2026-12-04: Decide thin strokes under a GPU block cursor
+from the cursor's colors
+
+With thin strokes for dark backgrounds only, the GPU
+renderer chose thin strokes for each glyph from the cell's
+own colors before the block cursor recolored the cell, so
+the character under a light cursor with dark cursor text
+kept thin strokes. The legacy renderer decides from the
+cursor's colors. The GPU renderer now decides the glyphs
+under a filled block cursor again from the colors the cursor
+gives them, so a steady light cursor gets normal strokes and
+a fading one changes once.
+
+Test:
+BoxCursorThinStrokesTests.testSteadyLightCursorGivesNormalStrokes,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-gpu-renderer-keeps-thin-strokes-under-a-light-block-cursor
+kind=fix
+
+2026-12-04: Draw a letter reaching into the empty block
+cursor cell over the cursor
+
+With the GPU renderer off, the part of a wide or italic
+glyph that reaches into an empty cell under a block cursor
+was hidden by the cursor: the cursor drew its cell's line
+over the fill only when the cell held a character. The GPU
+renderer draws that part over the cursor in the cursor's
+text color. The legacy renderer now redraws the line for an
+empty cell too, and while the cursor fades it leaves the
+empty cell out of the text pass and draws what reaches into
+it once, in a color between the cell's text color and the
+cursor's text color. The same holds for a space, a concealed
+letter or a blinking letter in its hidden phase, which get
+the text color of a visible letter with their attributes, as
+in the GPU renderer.
+
+Test:
+LegacyCursorFadeTests.testOverhangIntoAnEmptyCursorCellIsDrawnOverTheCursor
+and testOverhangIntoAnInvisibleCursorCharacter, failing
+before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-a-glyph-reaching-into-an-empty-cursor-cell-is-hidden-by-the-legacy-block-cursor
+kind=fix
+
+2026-12-04: Remove a release note that was entered twice
+
+The note about kitty Unicode placeholder rows and columns of
+283 and up appeared twice in the Bug Fixes section.
+
+2026-12-04: Keep a separate light and dark colors toggle
+across a color reset
+
+When a program set a color by escape sequence, the session
+remembered the profile's "Use separate colors for light and
+dark mode" setting.  If the user toggled it in Settings
+meanwhile, the last reset wrote the old setting back,
+overriding the profile for that session. A shared profile
+change now updates the remembered setting, as it already did
+the remembered colors, when it came from the profile.
+
+This fixes the Settings toggle route. The preset escape
+sequence (SetColors=preset=) route is left: a reset after a
+preset that changed the setting still gives colors the
+profile does not show. Its bug file is trimmed to that route
+and waits on the owner's choice.
+
+Test: testSingleColorResetAfterTurningSeparateColorsOn and
+...Off in SeparateColorsToggleResetTests, failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-settings-light-dark-toggle-undone-by-later-color-reset
+kind=fix
+
+2026-12-04: Send a one-pane tmux tab's layout from a split
+tree as a single pane
+
+-[PTYTab layoutBuilderNodeForSplitTreeNode:] special-cased a
+node with a single link only when that link was a nested
+node, and then built a leaf from the link's session, which a
+node link does not have, so the layout could not be built. A
+node whose single link is a session, as for a tab with one
+pane, took the split path and was sent to tmux as a split
+with one child. A single session link is now a leaf and a
+single node link is the nested node's layout.
+
+Test:
+PTYTabTmuxSplitTreeLayoutTests/testOnePaneTabIsSentAsALeaf
+and testRootWithOneNestedNodeIsTheNestedNodesLayout, failing
+before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-tmux-layout-of-a-single-node-link-is-built-from-a-leaf
+kind=fix
+
+2026-12-04: Refuse a tmux tab layout that names an unknown
+session, not crash
+
+When the split tree a script sends to set-tab-layout names a
+session that is not in the tmux tab,
+-layoutBuilderNodeForSplitTreeNode: returns nil.
+-setTmuxSizesFromSplitTreeNode: went on with a nil root: it
+asked tmux for a 0 by 0 window, which fails the size
+assertion in -[TmuxController setClientSize:], and asked the
+layout builder for a layout string, a fatal error with no
+root. The tab now sends tmux nothing and returns NO, and the
+API answers WRONG_TREE.
+
+Test: testUnknownSessionIsRefusedAndNothingIsSentToTmux in
+PTYTabTmuxSplitTreeLayoutTests, failing (crashing) before
+the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-tmux-set-tab-layout-with-unknown-session-crashes
+kind=fix
+
+2026-12-04: Let iterm2.move_tab_to_window() take a tab_id,
+for key bindings
+
+The function took its tab only as a default from the scope's
+"id" variable. In a tab's scope that is the tab's ID, but a
+key binding evaluates in a session's scope, where "id" is
+the session's ID, so the call failed with "No such tab".
+Naming the tab was refused too, as a call to an undeclared
+function. tab_id is now an optional string argument, so a
+key binding can call iterm2.move_tab_to_window(tab_id:
+tab.id); without it the default is unchanged. Two
+characterization tests that pinned the refusal are updated
+to the new signature.
+
+Test: testExplicitTabIDFromASessionScopeIsTheTabLookedUp in
+iTermMoveTabToWindowBuiltInFunctionTests, failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-move-tab-to-window-from-a-key-binding-says-no-such-tab
+kind=fix
+
+2026-12-04: Uncheck View > Show Annotations when the
+annotations are hidden
+
+The menu validation in PTYTextView set the item's check mark
+from -hasAnyAnnotations, which is true when the view has any
+note view at all, hidden or not. After Show Annotations hid
+the notes, the item stayed checked. The toggle itself
+decides by visibility, so the check mark now comes from
+-anyAnnotationsAreVisible, which nothing called.
+
+Test: PTYTextViewShowAnnotationsMenuTests/
+testOnlyHiddenAnnotationIsUnchecked, failing before the fix
+and passing after.
+
+Swift-Port:
+2-wrong-behavior-show-annotations-stays-checked-when-annotations-are-hidden
+kind=fix
+
+2026-12-04: Show a browser session's web page in session and
+tab previews
+
+Open Quickly's and AI Chat's session previews, and the
+Control-Tab Switcher's tab previews, drew a browser session
+from its unused terminal view: a blank rectangle.
+PTYSession's requestPreviewSnapshot: takes a browser's
+picture from its web view, asynchronously; -[PTYTab
+requestContentSnapshot:] replaces -contentSnapshot and
+builds the tab's image, now composited in Swift, once every
+pane's picture arrives; the panel shows a late picture
+unless another item was highlighted meanwhile.
+
+Test: SessionPreviewBrowserSnapshotTests, failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-open-quickly-preview-of-a-browser-session-is-blank
+kind=fix
+
+2026-12-04: Stop scoring a scattered Open Quickly match as
+exact or a prefix
+
+Open Quickly scored any match that started a name as a
+prefix (0.9), or exact (1.0) if it also ended the name, even
+with gaps, so "ab" ranked "a_bxyz" above names containing
+"ab" (0.5). Those scores now need an unbroken run; a match
+that starts the name with gaps, such as initials, scores 0.5
+/ (gaps + 0.5), below any substring and above a mid-name
+match with as many gaps. Gaps are counted in the name as
+shown, so "ix" is still exact for "x". The scoring is in
+Swift.
+
+Test: iTermOpenQuicklyModelHighlightTests, failing before
+the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-open-quickly-scores-a-scattered-match-as-exact-or-prefix
+kind=fix
+
+2026-12-04: Find the tightest match for an Open Quickly
+query
+
+Open Quickly's matcher looks for the shortest stretch of a
+name that holds the typed letters in order, but it stopped
+searching at a match with one gap, so for "ab" in "xa_bab"
+it chose "a_b" over the later "ab". The result ranked lower
+than it should and highlighted scattered letters. The search
+now stops only at a contiguous match, which no other match
+can beat.
+
+Test: iTermMinimumSubsequenceMatcherTests, failing before
+the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-open-quickly-subsequence-match-stops-at-a-one-gap-window
+kind=fix
+
+2026-12-04: Give a session the new profile's name after Open
+Quickly's Change Profile
+
+Switching a session to another profile with Open Quickly
+("/p") always kept the session's current name, so a session
+that was never renamed went on showing the name of the
+profile it no longer used. Open Quickly now keeps the name
+only when the session was renamed for itself alone
+(divorced, with a name that differs from the shared profile
+it came from), the rule the browser onboarding switch
+already used. The rule moves to PTYSession.hasNameOfItsOwn,
+shared by both.
+
+Test: OpenQuicklyChangeProfileNameTests, failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-open-quickly-change-profile-keeps-the-old-profiles-name
+kind=fix
+
+2026-12-04: Name the tab's position in session previews when
+tab numbers are hidden
+
+The session preview in Open Quickly and in AI Chat's session
+picker labeled every session "Tab 0" when the tab bar hides
+tab numbers. Both labels used -[PTYTab objectCount], which
+is the number the tab bar draws and is 0 when tab numbers
+are hidden. They now use -tabNumber, the tab's position
+regardless of that setting.
+
+Test: OpenQuicklyPreviewTabNumberTests, failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-open-quickly-preview-says-tab-0-when-tab-numbers-are-hidden
+kind=fix
+
+2026-12-04: Brighten HDR text under a fading cursor without
+a jump mid-fade
+
+With HDR Text and Smooth Blink, the GPU renderer drew the
+character on a block cursor fading in place without the HDR
+boost at every alpha, so it jumped to HDR brightness when
+the cursor stopped being drawn.
+
+Both renderers now take the character's gain from
+iTermHDRTextUnderFadingCursor: 1 + (gain - 1)(1 - alpha)
+when text over the cell's own background, without the
+cursor, would be HDR text, and 1 otherwise. The decision
+does not depend on the cursor's color, so the gain grows
+without a step through the whole fade. The legacy renderer
+used to decide against the cell's background mixed toward
+the cursor's color, which under a light cursor such as the
+default white one kept the boost off until partway through
+the fade and then turned it on in one frame; it loses that
+jump too. On the GPU the character and its underline inside
+the cursor are boosted by the gain, clamped to the display's
+headroom. Thin strokes are decided as before.
+
+Test:
+MetalHDRTextUnderFadingCursorTests.testCharacterOnAFadingCursor,
+testCharacterNearTheEndOfTheFadeIsHDRText,
+testUnderlineOnAFadingCursor and
+testCharacterOnAFadingWhiteCursor, and
+LegacyCursorFadeTests.testHDRTextUnderAWhiteCursorGrowsThroughTheFade,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-hdr-text-under-a-fading-block-cursor-differs-between-renderers
+kind=fix
+
+2026-12-04: Move shell integration with Clear to Last Mark
+or Start of Selection
+
+Clear to Start of Selection and Clear to Last Mark remove
+the lines from one line on and put the cursor's wrapped line
+back there. Its marks moved by the distance from the
+cursor's row, not from the line's first row, and the shell
+integration locations of the prompt, command, outputs and
+last prompt did not move at all, so a wrapped command was
+recorded with the previous prompt's line. Both now move with
+the text.
+
+Test: ClearToEndCommandCoordinatesTests, failing before the
+fix and passing after.
+
+Swift-Port: clear-from-line-to-end-command-coordinates
+kind=fix
+
+2026-12-04: Save grown special exception sizes when the font
+is made bigger
+
+FontTable.fontTable(grownBy:) grew a special exception's own
+point size in the table but kept the old configuration's
+string, which callers save to the profile, so the profile
+kept the old size. The grown configuration now supplies
+both.
+
+Test: FontTableGrowthTests, failing before the fix and
+passing after.
+
+Swift-Port:
+3-latent-zoomed-font-table-saves-ungrown-special-exception-sizes
+kind=fix
+
+2026-12-04: Stop web page notifications from replacing each
+other across sessions
+
+Each frame's notification script numbered its notifications
+from 1, and the app posts each under that ID, so
+notifications from different browser sessions, frames and
+page loads replaced and removed each other, and a click on
+an old banner could run a newer page's handler.  Each run of
+the script now prefixes its IDs with a random token. A click
+on an iframe's notification still never reaches the iframe,
+and dismissing a banner still does not fire the page's close
+event; those are filed as a new bug.
+
+Test: in iTermNotificationControllerClickTests,
+testWebPageNotificationsFromDifferentSessionsAndPageLoadsHaveDistinctIdentifiers,
+failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-web-page-notifications-from-different-browser-sessions-replace-each-other
+kind=fix
+
+2026-12-04: Do not remember a remote save folder as a local
+one
+
+After a save to a folder on a remote host through the SSH
+file panel, the save panel stored that folder's path with no
+host, and the next local save panel of the same kind opened
+a local folder of the same path, or ignored it. Only a
+folder on this Mac is now remembered; a remote save leaves
+the last local folder in place.
+
+Test: iTermSavePanelItemRememberedDirectoryTests, failing
+before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-save-panel-remembers-a-remote-folder-as-a-local-one
+kind=fix
+
+2026-12-04: Save a browser session's zoom to its profile
+when sizes update profiles
+
+With View > Size Changes Update Profile on, Make Text Bigger
+and Make Text Smaller in a browser session zoomed the page
+but left the profile's Browser Zoom unchanged: the grown
+font table's zoom was computed and dropped. The per-profile
+update moves into a Swift extension,
+iTermAdjustFontSizeHelper.profile(_:withFontSizeGrownBy:),
+which also saves the zoom for a browser profile. A terminal
+profile gains no Browser Zoom.
+
+Test: AdjustProfileFontSizeTests, failing before the fix and
+passing after.
+
+Swift-Port:
+2-wrong-behavior-size-changes-update-profile-does-not-save-browser-zoom
+kind=fix
+
+2026-12-04: Keep private trigger values out of the
+retrospective debug log
+
+With debug logging off, the always-on in-memory ring that
+Save Retrospective Debug Logs writes out received the full
+directory a Report Directory trigger reported; from the
+event trigger evaluator the directory, host, user and job
+names of each change, the title and body of every OSC 9 and
+OSC 777 notification, an invalid filter regex, and a trigger
+dictionary that failed to load (also logged by Trigger.m).
+These values now use the redacting form of RLog: complete in
+the opt-in debug log, and a placeholder or a count in the
+ring.
+
+Test: RetrospectiveLogPrivacyTests, failing before the fix
+and passing after.
+
+Swift-Port:
+2-wrong-behavior-set-directory-trigger-logs-full-path-to-retrospective-log
+kind=fix
+
+2026-12-04: Move kitty images with their text when output is
+folded or unfolded
+
+Folding, unfolding and portholes replace a range of lines
+and move the text below, but kitty placements stayed at
+their old absolute lines and were drawn over unrelated text.
+Placements now go with their first row: those below the
+range move with their text, those that start in the range
+are kept with the fold or porthole mark, in memory only, and
+put back (with offsets limited to the cell size then) when
+the lines are restored, and the hidden screen's placements
+on its own screen move with that screen. While a fold holds
+placements they count as references to their images, so no
+path that frees unplaced images frees them, until the fold
+is unfolded or its mark is removed for good. Width changes
+and smaller limits remain in the bug file. The replies bug
+file now says the parser was confirmed to drop unknown o=
+letters, as kitty's does.
+
+Test: KittyScreenStateTests, three fold tests failing before
+the fix, and four failing against the first version of the
+fix (which freed held images), all passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-images-do-not-move-with-their-text-on-a-fold-or-a-width-change
+kind=fix
+
+2026-12-04: Read kitty placeholder diacritics by position as
+kitty does
+
+A combining character that is not a diacritic was skipped,
+so the next diacritics took its place; kitty reads the
+first, second and third combining characters as row, column
+and image id byte, and counts a non-diacritic as not given.
+The 14 diacritics outside the Basic Multilingual Plane were
+written as \u escapes of five digits and never matched. The
+bug file stays for stacking, anchors and performance.
+
+Test: KittyUnicodePlaceholderDiacriticPositionTests, failing
+before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-unicode-placeholder-images-differ-from-kitty-in-small-ways
+kind=fix
+
+2026-12-04: Draw alternate-screen kitty images in the
+scrollback after leaving it
+
+An image placed on the alternate screen that scrolled into
+the scrollback was not drawn once the main screen was shown
+again, because only the main store's placements were added
+above the shown screen, and entering the alternate screen
+again or a reset deleted it. The hidden screen's placements
+in the scrollback are now drawn above whichever screen is
+shown, and 1049, 1047 and RIS delete only the alternate
+screen's placements on that screen. Placeholder images of
+the hidden screen remain in the bug file.
+
+Test: three KittyScreenStateTests alternate-screen
+scrollback tests, failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-images-in-the-scrollback-are-lost-across-the-alternate-screen
+kind=fix
+
+2026-12-04: Keep the part of a clipped kitty image across a
+font size change
+
+Scrolling in a scroll region clipped a placement by
+recording which of its rows stayed visible, so after a font
+size change a different part of the image showed; and X and
+Y offsets limited by a smaller cell came back at a larger
+one. As kitty's scroll_filter_margins_func and grman_rescale
+do, the clip now shrinks the source rectangle in image
+pixels and the limited offsets are kept.
+
+Test: KittyClipAcrossCellSizeTests, failing before the fix
+and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-image-clipping-and-offsets-are-kept-in-cells-across-a-font-size-change
+kind=fix
+
+2026-12-04: Refuse chunked kitty animation frames at the
+chunk where kitty does
+
+A frame with a zero or oversized size, an unknown format, a
+PNG S= over the limit, or more data than its buffer was
+refused only after its last chunk; an a=f chunk with m=1
+during an upload diverted the upload's later chunks; and a=a
+during a pending frame was answered. kitty raises these
+errors at once and ends the load, adds the a=f chunk to the
+upload, and applies a=a without a reply. The bug file stays
+for the cases that need stored frames.
+
+Test: six new KittyGraphicsReplyTests frame tests, failing
+before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-graphics-animation-frames-sent-in-chunks-are-refused-differently-from-kitty
+kind=fix
+
+2026-12-04: Answer more kitty graphics uploads as kitty does
+
+A nonzero q= on a middle chunk was forgotten; a query that
+supplied an upload's last bytes lost the image (kitty keeps
+it, without pixels; iTerm2 keeps it with them and draws it);
+the chunk after a query freed an upload got no reply; raw
+pixels longer than the image, PNGs over 10000 pixels, PNGs
+with S= over kitty's limit and names over 2048 bytes were
+accepted; a=a during an upload was answered for the image it
+named; and file names were decoded strictly. Each now
+follows kitty 0.51.1's graphics.c. The bug file stays for
+the items that remain.
+
+Test: KittyGraphicsReplyTests (13 new, plus a parser guard)
+and KittyGraphicsFileMediaTests (2 new), failing before the
+fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-kitty-graphics-replies-and-refusals-differ-from-kitty
+kind=fix
+
+2026-12-04: Keep a command's first inline or sixel image
+when it moves the cursor up
+
+With shell integration, a running command that has drawn
+nothing and moves the cursor above its output has the screen
+saved into the scrollback first. Printed text and kitty
+images mark the command as having drawn, but images shown
+with OSC 1337 File= or as sixel did not, so the command's
+own image was pushed into the scrollback. The inline image
+helper's write announcement now sets the flag.
+
+Test: ImageCountsAsCommandOutputTests (inline and sixel
+cases), failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-an-inline-or-sixel-image-shown-first-by-a-command-is-pushed-into-the-scrollback
+kind=fix
+
+2026-12-04: Keep the screen when a command moves the cursor
+after a scrollback clear
+
+Clearing the scrollback lowers the absolute line of every
+screen row by the number of lines that were in it. The
+interval tree objects were moved, but the shell integration
+coordinates were not, so the running command's output seemed
+to start below the screen and any cursor move saved and
+erased the screen. The output start, command start, prompt
+range, last command output range and last prompt line now
+move up too; those that were in the cleared scrollback move
+to the top row or become undefined.
+
+Test: ClearScrollbackCommandCoordinatesTests, failing before
+the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-after-clearing-the-scrollback-a-commands-first-cursor-move-saves-the-screen
+kind=fix
+
+2026-12-04: Drop lines CSI S scrolls off the alternate
+screen when saving is off
+
+With Save lines to scrollback in alternate screen mode off,
+a line feed discards the line that leaves the top of the
+alternate screen, but Scroll Up (CSI S) and a tab that wraps
+at the bottom of the screen (with the advanced setting that
+makes tabs wrap) passed the scrollback unconditionally, so
+those lines stayed in the main scrollback after the program
+exited. Both now pass it only when the grid keeps
+scrollback, as the line feed does.
+
+Test: AlternateScreenScrollbackTests (CSI S and wrapping tab
+cases), failing before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-scroll-up-in-the-alternate-screen-adds-lines-to-the-scrollback-when-saving-is-off
+kind=fix
+
+2026-12-04: Keep a line's end after Selective Erase in Line
+1 with a wrap pending
+
+After a character is printed in the last column the cursor
+waits one column past the edge. In that state CSI ? 1 K
+erased from column 0 through the cursor's column, which
+reached the extra cell that holds the row's end-of-line code
+and overwrote it with a space, so the row could later be
+joined to the next one in the scrollback, in copied text and
+on resize. The end column is now clamped to the width, as
+Erase in Line 1 already does.
+
+Test: EraseWithPendingWrapTests/
+testDECSEL1WithWrapPendingKeepsTheRowsHardEndOfLine, failing
+before the fix and passing after.
+
+Swift-Port:
+2-wrong-behavior-selective-erase-in-line-1-overwrites-the-end-of-line-code
+kind=fix
+
+2026-12-04: Fix review findings in Cmd-click tab selection
+
+- Decide whether Cmd-click toggles the selection from the
+tab view's
+  window, and count a main window in the active app. In full
+  screen the tab bar can be lent to the title bar, whose
+  window is never key, and a key panel such as Find made the
+  terminal window look like a background one.
+- Show the Set Tab Title dialog with iTermWarning instead of
+NSAlert, so
+  it can be answered from iTerm2 Buddy. iTermWarning gains
+  an appearance property to keep the dialog's light or dark
+  override.
+- Move the selection, the Cmd-click undo memory, and keeping
+off-view
+  tabs selected into a Swift class, TabMultiSelection, which
+  the tab bar owns.
+
+2026-12-04: Cmd-click a tab to add it to or remove it from
+the tab selection (#860)
+
+Cmd-clicking a tab adds it to the multiple selection or
+takes it out, as in Chrome, and mixes with Shift-click
+ranges. Neither Shift-click nor Cmd-click switches the
+displayed tab any more; they only change the selection, and
+the displayed tab can be left out of it. In a window that
+isn't key, Cmd-click stays a plain tab switch. A
+Cmd-double-click leaves the selection alone and edits the
+double-clicked tab's title. Selected tabs in the overflow
+menu stay selected when a visible tab is Cmd-clicked.
+
+2026-12-04: Move external attributes with cells when DWL
+spacers change
+
+Making a line with content double width (or single width
+again) moved its cells in place but left the external
+attribute index alone, so links, underline colors and
+overlines landed on the wrong cells. They now move with
+their characters, and cells cleared by the change get the
+fill attribute instead of keeping stale ones.
+
+Restoring the cursor line from scrollback after clearing
+from a point removed the DWL_SPACERs from the cells but not
+from the attributes, so the append that adds the spacers
+back misplaced them. The attributes are now compacted along
+with the cells.
+
+2026-12-04: Draw overline (SGR 53)
+
+SGR 53 turns overline on and SGR 55 turns it off. It is
+stored as a new flag on the external attribute, so it costs
+nothing in screen_char_t.  The binary encoding adds an
+optional V6 field written only when overline is set, so
+attributes without it encode exactly as before and older
+versions can still read them.
+
+Overline is drawn as a solid line at the top of the text
+area, in the underline color, by both the Metal renderer (in
+the underline renderer's strikethrough pass) and the CPU
+renderer, including over box-drawing characters. On DECDHL
+lines it is drawn on the top half only. On DECDWL and DECDHL
+lines each DWL_SPACER now shares its character's external
+attribute, as it already shared its SGR bits, so the line is
+continuous. The CPU renderer's shortcut that merges
+identical blank cells now also compares external attributes,
+so overlined spaces aren't merged into a plain run.
+
+DECRQSS for SGR, saved terminal state and the SGR codes
+generated for a character all include it, and TERM_FEATURES
+now advertises it.
+
+Adds tests/overline.txt for manual testing.
+
+2026-12-04: Answer XTGETXRES with xterm's not-found reply
+
+XTGETXRES (DCS + Q Pt ST) asks for X resource values. iTerm2
+has no X resources, so answer the way xterm answers a name
+it can't find. xterm sends at most one reply, takes its
+status from the first name, and stops at the first name it
+can't find, so only the first name is ever answered: DCS 0 +
+R name ST, with a trailing ";" if more names followed. A
+request that doesn't begin with a hex digit gets no reply.
+Programs that send the query no longer wait for an answer
+that never comes.
+
+2026-12-04: Implement XTSAVE and XTRESTORE
+
+XTSAVE (CSI ? Pm s) records whether each listed DEC private
+mode is set, and XTRESTORE (CSI ? Pm r) puts it back, as in
+xterm. Values come from the same table DECRQM reports from,
+and modes that are permanently set, permanently reset or
+unrecognized are not saved, so restoring them does nothing.
+
+2026-12-04: Honor DECSCA protection in selective erase
+
+Characters appended at the cursor take their attributes from
+the terminal's processed default char, but setting or
+clearing protection (DECSCA, SPA/EPA) didn't update it, so
+text written while protection was on wasn't actually
+protected and DECSED, DECSEL and DECSERA erased it. Update
+the default char whenever protection changes.
+
+Also make erased cells unprotected. Otherwise cells erased
+while protection was on would become protected.
+
+Adds TerminfoDevProbeTests, which replays terminfo.dev's
+probes on a real VT100Screen.
+
+2026-12-04: Don't change shared external attributes in
+copyWithLineAttribute:
+
+iTermExternalAttribute is immutable, so -copy returns self.
+Instances are shared between cells, and the factory hands
+out its cached last result. copyWithLineAttribute: called
+-copy and then set the line attribute on the result, which
+changed the original in place, so the line attribute leaked
+into every cell sharing that object and into later
+attributes the factory returned from its cache.
+
+Add -mutableCopy, which returns a new instance, and use it
+there. -copy stays free.
+
+Also mark copyWithLineAttribute: nullable, since it returns
+nil when the result would be the default attribute, and
+correct its comment.
+
+2026-12-04: Poll git right away when a workgroup peer is
+swapped in
+
+The poll policy already polls on the next tick after a swap,
+because the swapped-in peer just became visible. Bump the
+poller at swap time instead so the peer's git and diff
+toolbar items catch up without waiting for that tick. A
+quick swap back to the previous peer, which leaves the
+visible set unchanged between ticks, now polls too.
+
+This is a plain bump rather than requestFreshGitState, so it
+doesn't invalidate the worker cache that other pollers of
+the same path share, and it's skipped when the deferred Diff
+launch already requested fresh state or a poll is in flight.
+
+2026-12-04: Select the tab below a closing tab in a bar
+sorted by status
+
+Closing a tab terminates its sessions, which clears their
+statuses and re-sorts the bar before the tab that replaces
+it is chosen. The closing tab moved to the No Status
+section, so its neighbors there were chosen instead of the
+tabs around it. Remember the order the bar showed when
+removal began and choose the replacement from it; otherwise
+go by the order the bar draws rather than sorting again.
+
+2026-12-04: Brighten non-selected tab text in an active
+window in the dark Tahoe style on macOS 27
+
+2026-12-04: Remove unused image ivar from
+iTermBroadcastStripesRenderer
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-04: Unlink variable references an evaluator drops
+
+Every reevaluation of an interpolated string or expression
+binding made new variable references and released the old
+ones without unlinking them, so each left a zeroed weak
+pointer in the link table of every variable it read. Each
+change to a variable walked the whole table, so a frequently
+changing app variable shown in many sessions got slower over
+days of uptime. Issue 13266.
+
+iTermGenericEvaluator now unlinks references it replaces,
+duplicates it drops while an evaluation is in flight, and
+all of its references when invalidated. Links to undefined
+variables are recorded so removeAllLinks can remove them,
+and link tables prune zeroed entries in place, since
+-[NSPointerArray compact] does not reliably remove them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 2026-12-03: Honor fileDropCoprocess on remote sessions and
 offer it in Paste File dialog (#858)
 
