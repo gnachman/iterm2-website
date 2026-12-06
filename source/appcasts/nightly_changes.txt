@@ -1,3 +1,196 @@
+2026-12-05: Drag selected tabs together
+
+Dragging one of several selected tabs moves them all.
+Dropped in a tab bar, this window's or another's, they land
+side by side at the drop point; dropped inside a group, they
+all join it, as a single tab would.  Dropped outside every
+bar, they move to a new window there. Dragging every tab of
+a window out of its bar moves the window instead.
+
+A selection drags as one only when the window can move it:
+during a tab bar search, or with a pinned tab selected, only
+the pressed tab moves.  A window with a locked layout
+refuses a dropped selection. The drag marks its pasteboard
+so session panes refuse it, as they do whole groups. The tab
+that was on show stays on show where the tabs land.
+
+2026-12-05: Scroll a horizontal tab bar with a vertical
+mouse wheel
+
+A scrollable tab bar at the top or bottom of the window only
+scrolled on a horizontal swipe or Shift plus the wheel, so a
+mouse with only a vertical wheel could not reach tabs past
+the edge. Accept vertical scrolls too.
+
+Issue 13257
+
+2026-12-05: Only subscribe to every window's layout on tmux
+with floating panes
+
+Before 3.7, tmux keeps checking control-mode subscriptions
+after a detaching client has left its session but before its
+connection closes, and checking an every-window (@*) or
+every-pane (%*) subscription then dereferences the NULL
+session and crashes the server, taking all of its sessions
+with it. The @* layout subscription added with floating
+panes was made on every tmux 3.2 and later. Make it only
+once the server sends JSON layouts (3.8 and later), like the
+%* pane-border-lines one.
+
+Fixes GitLab issue 13249.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-05: Report CSI 16 t cell size in device pixels
+
+CSI 16 t replied with the cell size in rounded points, so on
+a Retina display it was half the size that iTerm2 itself
+uses to turn image pixels into cells (kitty graphics, sixel,
+and OSC 1337 File with retinaInlineImages on). Programs that
+sized images from it drew them too small. xterm, Ghostty,
+and kitty report device pixels, and xterm.js is moving to
+them.
+
+Reply with points times the backing scale factor, scaling
+before rounding, and treat an unknown scale as 1. This
+matches kittyImageControllerCellSize and the sixel geometry
+report. CSI 14 t and CSI 4 t stay in points because programs
+have relied on them for years.
+
+Issue 13267.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-05: Link a new session's parent frames weakly so
+saved state doesn't nest ancestors (#867)
+
+setParentScope: linked the parent's iterm2 and parentSession
+frames into the parent's own variables strongly, so each
+parent saved a copy of the globals and of every ancestor,
+and restorable state grew with each new tab, split or
+floating pane. The synchronous save on resign-active could
+take seconds. Link them weakly, like session.tab and
+tab.window.  2026-12-05: Fit Tahoe tab subtitles and hide
+them in short Compact bars
+
+In the Tahoe style, a tab's title and subtitle are now
+centered as a block in the pill using font metrics,
+replacing fixed offsets that let descenders run past the
+bottom of the pill (and well past it in the high contrast
+styles).
+
+Vertical Tahoe tabs are 8 points taller than before and
+always tall enough for a title and subtitle, so rows never
+change height when a subtitle comes or goes.
+
+A Compact tab bar too short for a subtitle line no longer
+folds the subtitle into the title, matching what Settings
+says. Other short bars drawn by PSMYosemiteTabStyle still
+fold it, via the new
+PSMTabBarControlOptionFoldsSubtitleIntoTitle option.
+
+2026-12-05: Fix two tests broken by recent changes
+
+VT100CSIParserTests still expected CSI ? Pm s to be
+unsupported. Since XTSAVE and XTRESTORE were implemented,
+check that CSI ? Pm s and CSI ? Pm r parse as them and keep
+their mode lists.
+
+TabBarSearchWindowTests checked the search right after
+ending the Set Tab Title sheet. Since that dialog became an
+iTermWarning, its completion runs on a later pass of the
+main queue, so wait for it as TabMultiSelectionWindowTests
+does.
+
+2026-12-05: Copy the canonical string catalog before
+building the test schemes
+
+The app target compiles sources/Localizable.xcstrings, a
+gitignored copy of xcstrings/Localizable.xcstrings. Only the
+iTerm2 scheme and the Makefile refreshed it, so
+tools/run_tests.expect, which builds the ModernTests scheme,
+compiled whatever copy was left behind. After a pull that
+added strings, tests of their translations failed. Give the
+ModernTests and PerformanceTests schemes the same
+pre-action.
+
+2026-12-05: Add SLog, which also writes to the unified log,
+for quit and update diagnostics
+
+RLog lives only in memory, so when an upgrade kills sessions
+the evidence is gone once the process exits. SLog writes to
+the RLog ring and to the macOS unified log (subsystem
+com.googlecode.iterm2, category SLog), which persists for
+days. Use it for the Sparkle quit/relaunch path and the
+decision in cleanUpIfNeeded about whether to leave jobs
+running.
+
+2026-12-05: Refresh workgroup git state when an agent's tool
+call may have changed files
+
+The agent hook now passes --tree-changed to set-status after
+a PostToolUse for a tool that can write files (Claude Code's
+file tools and Bash, Codex's apply_patch and Bash, and MCP
+tools). iTerm2 forwards that to the session's workgroup,
+which clears the poll worker's cache for the path and polls.
+
+While the leader's own agent has reported within the last
+minute of its current working stretch, the working leader
+polls every 10 seconds instead of every 2, since its reports
+trigger the polls that matter. Leaving the working state or
+a minute of silence restores the 2 second poll, so an agent
+that doesn't report never gets the slower tick.
+
+Reports respect the timeout backoff. Against an iTerm2 that
+predates the flag, the hook drops it and retries, and a
+write that only carried the flag stops instead of sending an
+empty status update.
+
+2026-12-05: Update AIProviderPresetTests header to cover the
+AI/ML API preset
+
+2026-12-05: Show each model once in the Fetch Models menu
+
+Some OpenAI-compatible gateways, such as AI/ML API, list
+every model id several times in their /models response.
+Fetch Models put each copy in the menu, so a 1,500-entry
+list showed every model three times. Keep only the first
+occurrence of each id, preserving server order.
+
+2026-12-05: Add AI/ML API to the AI provider presets (#862)
+
+AI/ML API is an OpenAI-compatible gateway at
+https://api.aimlapi.com/v1/chat/completions. The preset
+fills in the endpoint and Chat Completions dialect like the
+OpenRouter one; the user types the model name (placeholder
+openai/gpt-4.1-mini) and picks the key.  Its model list is
+found at /v1/models by the existing discovery code.
+
+Co-authored-by: Stan
+<227839683+Lookoff-AIMLAPI@users.noreply.github.com>
+2026-12-05: Stop the Status tool rebuilding an evaluator for
+every row it measures
+
+heightOfRow configured the shared measuring cell with a live
+interpolated session name, which created and tore down a
+swifty string evaluator and its variable observers for every
+row on every reload.  The measuring cell now sets the
+session name as a plain string, computed the same way as the
+session_name built-in.
+
+2026-12-05: Cut tab bar CPU use when tab titles change often
+
+Removing a cell's tracking areas walked the tracking areas
+of every view the cell might have been in, which made each
+relayout quadratic in the number of tabs. Cells now remember
+the view their tracking areas were added to and remove them
+only from that view.
+
+A title change also no longer relayouts the whole tab bar
+when cell widths do not depend on titles (a vertical tab
+bar, or equal-width tabs). In that case only the changed
+cell is redrawn.
+
 2026-12-04: Add 3.7.10beta3 release notes
 
 2026-12-04: Add RLog to diagnose missing images in session
