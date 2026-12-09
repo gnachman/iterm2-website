@@ -1,3 +1,809 @@
+2026-12-08: Record kitty's reverse wraparound and
+last-column wrap behavior
+
+revwrap-bs-hard-newline: with reverse wraparound, BS in the
+first column moves to the end of the previous line even when
+that line ended in a hard newline. iTerm2 matches kitty;
+newer xterm stays put.
+
+wrap-overwrite-last-column: printing in the last column of a
+soft-wrapped line clears its wrapped mark in kitty. iTerm2
+keeps the rows joined, since shells and editors reprint the
+last column when they redraw a long command line. Listed as
+a decided difference.
+
+2026-12-08: Reverse all four attributes for DECRARA 0
+
+DECRARA ignored attribute 0. On the VT420 and in xterm it
+reverses bold, underline, blink and inverse together.
+
+Found by esctest2 (DECRARA_SGRZeroResets in rectangle and
+stream mode).
+
+2026-12-08: Leave unoccupied cells alone in stream-mode
+DECCARA and DECRARA
+
+DEC STD 070 says that in stream mode (DECSACE 0 or 1)
+DECCARA and DECRARA change only the cells that hold
+characters, and xterm does the same. iTerm2 changed every
+cell in the range, including cells that were never written
+or were erased. Rectangle mode still changes every cell.
+
+Found by esctest2
+(DECCARA_StreamTests.test_DECCARA_unoccupiedCells and
+DECRARA_StreamTests.test_DECRARA_unoccupiedCells).
+
+2026-12-08: Report the attributes of empty cells in
+XTREPORTSGR
+
+XTREPORTSGR skipped empty cells, so a rectangle of only
+empty cells produced CSI m with no parameters, which esctest
+cannot parse and which hid attributes that DECCARA or
+erasing with a background color had set.  Count every cell,
+as xterm does, and report 0 for a rectangle with no cells at
+all, since xterm's reply always starts with 0.
+
+Found by esctest2 (the unoccupiedCells tests for DECCARA and
+DECRARA failed with Unexpected character 0x6d).
+
+2026-12-08: Fill with spaces when DECFRA's character is
+omitted or 0
+
+DECFRA ignored the request when the character was omitted or
+0. xterm fills with spaces. kitty has no DECFRA.
+
+Found by esctest2 (DECFRA_defaultArgsCharacterNone and
+DECFRA_defaultArgsCharacterZero).
+
+2026-12-08: Clamp rectangles to the margins in origin mode
+
+In origin mode, DECFRA, DECERA, DECSERA, DECCARA, DECRARA
+and the other rectangle operations offset their corners by
+the margins but did not clamp them, so a rectangle could
+reach past the bottom or right margin.  Clamp each corner to
+the margins, as xterm does.
+
+Found by esctest2 (the outsideMarginsInOriginMode tests for
+DECFRA, DECERA and DECSERA).
+
+2026-12-08: Let DECSCL raise the conformance level after
+lowering it to VT100
+
+DECSCL was accepted only at a current level of VT200 or
+higher, so after DECSCL 61 nothing but RIS could raise the
+level again, and everything that needs VT400 or VT500
+(DECRQCRA, rectangle operations) stopped working. Check the
+level the terminal type allows instead, which DECSCL does
+not change, as xterm checks its configured terminal id.
+
+Found by esctest2: after test_DECSCL_RISOnChange, every
+later test that reads the screen timed out.
+
+2026-12-08: Leave the color space empty when reporting a
+direct color
+
+XTREPORTSGR and DECRQSS reported a direct color as
+38:2:1:r:g:b. In ITU T.416 the field after 2 is a color
+space id, which terminals have none of; 1 is not a valid
+value. Report 38:2::r:g:b (and 48:2::r:g:b), as xterm does.
+
+Found by esctest2 (the four DirectColorSGR tests).
+
+2026-12-08: Report bright background colors with codes
+100-107
+
+The SGR codes built for XTREPORTSGR and DECRQSS reported
+background colors 8-15 as 108-115 instead of 100-107.
+Foreground colors already subtracted 8.
+
+Found by esctest2 (SGR_IndexedBackground).
+
+2026-12-08: Support linefeed mode (LNM, SM 20)
+
+In linefeed mode LF, VT and FF also return to the first
+column, or to the left margin when the cursor is within the
+margins. RIS and DECSTR reset it, as kitty does, DECRQM
+reports it, and it is saved with the terminal state. The
+lnm-* cases record kitty's behavior.
+
+Return still sends only CR in linefeed mode.
+
+Found by esctest2 (SM_LNM, SM_LNM_LR and SM_LNM_TB).
+
+2026-12-08: End ISO protected mode on soft and hard reset
+
+EPA turns off protection for new characters in the terminal
+without telling the screen, which stays in ISO mode, as in
+xterm. DECSTR and RIS set the terminal's protected mode to
+None through a setter that returns early when the value is
+unchanged, so after SPA then EPA the screen was never told.
+Every later erase honored protection and filled with spaces
+instead of clearing cells. Resets now always tell the
+screen.
+
+Found by esctest2 (EL_0, ED_0_WithScrollRegion and
+FF_Scrolls failed after the ISO protection tests).
+
+2026-12-08: Fix the migration tools the night of 2026-12-08
+tripped on, and record the owner's answers
+
+Tools: - swift_ast_lints.py accepts a "// bounded-by-guard:"
+comment on an
+  arithmetic site as it accepts "// bounded-by-type:", and
+  runs in a lane from the main checkout's capture
+  (--capture-root), taking each module's file list from the
+  lane's own project file.
+- pbxproj_swap.py can add a Swift file beside a .m that
+stays
+  (--m with --add-swift, and --target).
+- swift_interface.py check --rev finds headers deleted since
+REV.  - qualify_unit.py has two new trivial conditions: T9,
+one target with
+  a bridging header, and T10, no file under a reserved
+  prefix reads the unit's header and uses something from it.
+  unit_ast.py reports the functions a header declares.
+
+Documents: the NSString(CommonAdditions) unit leaves its
+pending closing checks. decisions.md records the answers of
+2026-12-08: the web API gaps are fixed, the clear-scrollback
+refactor is not done, kitty image persistence and the Dock
+jump are left alone, the scroll wheel offer was checked by
+hand, T10 needs a use and not only a read, and the question
+of renaming the app's isNumeric is open.
+
+2026-12-08: Give browser pages the standard notification and
+location details
+
+The notification and geolocation scripts that iTerm2 puts in
+web pages differed from the WHATWG Notifications and W3C
+Geolocation standards in four ways that a page can see.
+
+Notification.requestPermission ran a callback given in the
+old callback form twice for each request: once beside
+resolving the promise, and once more from a then() on the
+promise. It now runs once, after the promise resolves, with
+the same permission.
+
+A notification had no data attribute and none of the
+standard dir, lang, image, badge, timestamp, renotify,
+requireInteraction and actions attributes, so all of them
+read undefined. Each is now a read-only attribute that reads
+the option given to the constructor or the standard default.
+So is vibrate, which the current standard no longer has but
+Chrome still supports. The data attribute is a structured
+clone, null by default, and data that cannot be cloned makes
+the constructor throw DataCloneError, as a direction outside
+auto, ltr and rtl throws TypeError. Image and badge URLs are
+resolved against the page's base URL.
+
+A notification was a plain object with its own listener
+list, and its events were plain Event objects that were
+never really dispatched, so event.target and
+event.currentTarget were null. Each notification is now a
+real EventTarget, made with Reflect.construct, whose
+prototype inherits from EventTarget.prototype. Each on-event
+handler property (onshow, onclick, onclose, onerror) is an
+accessor whose handler runs as a listener, with the
+notification as this; as with a DOM element, that listener
+is added when the property is first set to a handler and
+removed when it is set to null, so listeners added earlier
+still run first.
+
+The position error's three code constants were getters on
+its class only. They are now constant data properties of the
+class and of its prototype, so an error passed to an error
+callback has them too.
+
+The Notification constructor threw NotAllowedError when the
+page had no permission. As the standard says and Safari and
+Chrome do, it now returns the notification and fires an
+error event on it, without posting it to the app; close() on
+such a notification does nothing.  The app's own permission
+checks are unchanged.
+
+Three built-ins that the constructor uses (EventTarget,
+Reflect.construct and structuredClone) are taken before any
+page script runs; a page that later replaces any other
+built-in, such as EventTarget.prototype.dispatchEvent,
+changes only how its own notifications behave, because none
+of them is ever given a secret. The message handler and the
+per-frame and per-origin checks are unchanged.
+
+Test: WebNotificationFrameTests/
+testTheDeprecatedPermissionCallbackRunsOnce,
+testANotificationKeepsItsData,
+testANotificationHasTheStandardAttributes,
+testANotificationIsItsEventsTarget,
+testANotificationFromADeniedPageFiresAnErrorEvent and
+testANotificationFromAPageNotYetAskedFiresAnErrorEvent, and
+WebGeolocationRequestTests/
+testAPositionErrorHasTheStandardConstants, failing before
+the fix and passing after.
+
+Swift-Port: web-api-gaps kind=fix
+
+2026-12-08: Mark the two guarded subtractions in
+NSString(CommonAdditions)
+
+swift_ast_lints.py reported two plain "-" on Int in
+NSString+CommonAdditions.swift. The arithmetic helpers
+cannot be used there because the pidinfo helper also
+compiles the file and does not compile the helpers. Both
+subtractions are safe because of a guard just above them:
+"length - 2" runs only after "length < 2" has returned, and
+"length - count" only after the returns leave count between
+1 and length - 1. Each now carries a "// bounded-by-guard:"
+comment naming its guard, as the owner allowed on
+2026-12-08. No code changes.  Review: one round, no blocking
+findings.  Gate: tools/build.sh with no warning;
+NSStringCommonAdditionsTests and
+  NSStringCommonAdditionsObjCTests 25 tests, 0 failures.
+  swift_lints.py on the staged change: clean;
+  swift_ast_lints.py: clean on a lane capture of pidinfo.
+
+Swift-Port: NSString(CommonAdditions) kind=port
+
+2026-12-08: Allow images exactly 10000 pixels on a side from
+the sandboxed decoder
+
+The size check on the worker's reply used >= kMaxDimension,
+so a 10000-pixel side was refused even though kitty allows
+it. This failed
+KittyGraphicsReplyTests.testPNGLargerThanKittysLimitIsRefused
+in builds that decode through the worker (the sanitizer
+build, and release).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Keep a working event tap when the permission
+check fails. Issue 12645.
+
+Once iTerm2 is replaced on disk while still running, tccd
+refuses every permission check from the running process.
+Activating iTerm2 then tore down the hotkey's listen-only
+tap, failed to create a filtering tap, and asked for
+Accessibility again, so the hotkey stopped working until
+relaunch.
+
+- Rebuild an installed tap only when the mode needs a
+different kind of
+  tap, not because CGPreflightListenEventAccess changed.
+- Create the filtering tap before removing the listen-only
+one. If that
+  fails and only observers use the tap, keep the listen-only
+  tap and retry only after Accessibility is granted. A
+  delegate that modifies events still gets a filtering tap
+  or none, so the remapper falls back to remapping in the
+  app.
+- Prompt for Accessibility only when no tap remains.  -
+While a listen-only flags tap is installed, decide injection
+by event
+  identity rather than the ledger's count, since its reports
+  aren't ordered with the app's receipts and the tap may be
+  dead. Don't inject an event a replaced listen-only tap
+  already reported.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Don't resend dead-key text when Return ends the
+composition. Issue 13279
+
+When a keystroke ends a composition, the event's characters
+are the committed text followed by the key's own characters.
+A dead key followed by Return has characters "~\r". The
+Issue 13030 change forwards that event to the controller
+after the input method has already committed the "~" via
+insertText:, so the tilde was sent twice.
+
+Track the text committed during the keypress and remove it
+from the front of the event's characters before forwarding.
+Events whose characters don't begin with the committed text,
+such as Korean 2-Set Return, are sent unchanged, and control
+keys like Ctrl-H keep their control characters. The copied
+event keeps the Fn modifier state that CSI u and kitty key
+reporting read.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Add a new Settings window built in code
+
+A Settings window made without nibs: pages are defined as
+trees of settings nodes, rendered by a shared form renderer,
+with a sidebar, search, back and forward history, and an
+Edit Session window built from the same pages. Pages not yet
+ported open the classic window at the right place, and
+classic editors (key bindings, pointer bindings, actions,
+snippets, triggers and others) are hosted inside the new
+pages.
+
+It's the default in betas (the useNewSettingsWindow advanced
+setting), and each window has a menu item that switches to
+the other.
+
+2026-12-08: Redact the tab status in the auto-send clippings
+RLog
+
+Status text can be arbitrary user-provided text, so the
+retrospective log must use the redacting form for it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Don't auto-request review or auto-send clippings
+after an error
+
+The workgroup's idle-driven auto behaviors fired on any
+change from working to idle, done, or error. A turn that
+ended in an error has nothing ready to review or send, so
+both now fire only when a turn moves from working to done or
+idle. Done to idle is still not an edge, since that is the
+user dismissing a finished turn.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: it2: retry without the inherited cookie when
+iTerm2 refuses it
+
+With SetCookie on, a session's ITERM2_COOKIE is single-use,
+so the first API client in the session spends it and every
+later it2 call there was refused. handle-agent-hook
+swallowed the 401, so the Claude Code integration showed
+agents as idle while they worked.
+
+When iTerm2 refuses the environment cookie, connect again as
+if there were none (trusted-parent connection, then a cookie
+request under the current policy), as the Python package
+does, and stop presenting the refused cookie for the rest of
+the process.
+
+Issue 13274
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Compute parentSession from the parent's stableID
+instead of grafting its variables
+
+parentSession used to link the parent's whole variable tree
+into the child's scope. Saved state nested every ancestor,
+closed ancestors stayed alive, and the link was lost on
+restart.
+
+Now a session stores only its parent's stableID, saved in
+the arrangement as "Parent Session Stable ID". parentSession
+is an iTermComputedVariables entry, a new kind of
+non-owning, never-saved nonterminal whose target is looked
+up when read. ParentSessionLink notifies references when the
+parent closes, is revived, takes on the stableID during a
+restore, or becomes findable (a tab joins a window, a window
+is registered, a peer is realized, a session is buried).
+Links with a missing parent wait in ParentSessionWaitList,
+keyed by stableID, so only links waiting for a session that
+became findable look again.  ParentSessionRemapper points
+children at their parent's new stableID when both are
+restored together with fresh IDs, as when opening an
+arrangement or duplicating a tab. Legacy parentSession.*
+keys in saved state are ignored.
+
+2026-12-08: Fix two nil values crossing nonnull declarations
+
+triggerTuples returned nil for a profile without triggers,
+and a session with no tab color passed nil to the theme's
+decorative background color, which already handles it.
+Return an empty array, and mark the tab color parameter
+nullable. Found by the nullability sanitizer in
+TabMultiSelectionWindowTests.
+
+2026-12-08: Log why a session's output stopped being
+processed
+
+When a session's reader has had no room in its token budget
+for 5 seconds, RLog what decides whether that session
+executes. On the legacy TaskNotifier, addTokens blocks, so
+it reports from there every 5 seconds while it stays stuck;
+one reader serves every session there, so one stalled
+session stops output in all of them (issue 13276), and
+samples alone can't say which session it was or why. With
+task I/O monitors, the monitor's existing stall check now
+asks the session's token executor for the same report.
+
+The report includes outstanding pauses by reason, the global
+pause count, pending side effects and the side-effect
+scheduler's state from the calling thread, then, from the
+executor's queue, how long the queue took to respond, how
+many tokens are queued, the permit state, and the session
+conditions that make tokens queue (terminal disabled, task
+paused, copy mode, shortcut navigation mode, exited). It
+logs no terminal contents.
+
+To make that possible, every pause now carries a fixed
+reason string: paused side effects use their name and the
+other call sites get a label.
+
+2026-12-08: Answer queries promptly in tabs that are not
+selected
+
+A gated report (DA1, XTVERSION, DSR, OSC 4, ...) schedules
+two side effects: the gate's joined sync and the reply. Both
+were batched, so in a background session the second waited
+out the 1 s side-effect period that the first had started.
+Programs with a short query timeout, like nvim's 100 ms DSR
+check, warned that the terminal was not responding.
+
+Schedule the gate's sync and every report reply urgently.
+The reply path still does not disarm reportsMaySkipSync, so
+coalescing is preserved.
+
+Issue 13271.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Restore kitty graphics images with a session's
+contents
+
+Images and placements shown with the kitty graphics protocol
+are saved with each screen's contents and restored on
+relaunch. Images are stored once per image in the graph
+encoder; indexed images keep their indices and are recolored
+from the palette.
+
+Restoring under a lower scrollback limit now advances the
+cumulative scrollback overflow by the lines it drops, so
+kitty placements, marks, and the selection stay on their
+text.
+
+Saving leaves out images that fail to serialize (logged
+once), relative placements whose parents are not saved, and,
+when jobs do not run in servers, images with ids that no
+saved placement shows. Restore drops placements whose
+parents could not be restored.
+
+2026-12-08: Order toast windows out when they finish fading
+(#872)
+
+A toast faded its content to transparent but never removed
+its panel, so an invisible panel stayed in the window list
+until iTerm2 quit.  Because NSPanel hides on deactivate,
+AppKit showed it again whenever iTerm2 became active, and
+macOS switched to the Space where the toast had appeared.
+Order each toast out when its fade completes, and unify
+toast behavior so showing one doesn't switch Spaces.
+
+2026-12-08: Track a wrap pending at a right margin
+separately from the cursor
+
+With left and right margins set, a wrap pending at the right
+margin and a cursor moved to the column just right of the
+margin were the same state.  The grid still keeps the cursor
+one column past the last character printed, so drawing and
+everything outside the emulator is unchanged, and a new
+flag, saved, restored and copied with the grid, marks a wrap
+pending at a right margin left of the last column. Reports
+(CPR, DECXCPR, DECCIR) and edits (DCH, ICH, ECH, EL 1, ED 1,
+DECSEL 1, IL, DL, HT, DECFI) use the margin's column while a
+wrap is pending there.  Printing in the column after the
+margin now prints there, and a wrap at the screen edge from
+right of the margin goes to the left margin.
+
+Without margins, follow kitty: LF, IND, RI and VPA cancel a
+pending wrap, and BS, CUB 1 and DECBI cancel it and stay on
+the last column. DECCIR reports a pending wrap even with
+autowrap off.
+
+Also fix: - A wrap from a full double-width line printed the
+next character
+  double-width on the row below.
+- A character widened by VS16 at the right margin left its
+narrow form
+  in the margin column.
+- In an ANSI terminal, a wrap to a left margin marked the
+row as
+  continuing onto the next one.
+
+Adds the PendingWrap* tests and pending-wrap cases for the
+kitty compatibility harness. esctest2 before and after: the
+only change is test_BS_CursorStartsInDoWrapPosition, which
+expects xterm's BS.
+
+2026-12-08: Show a paused spinner as a solid bar instead of
+a frozen band
+
+A spinner paused by OSC 9;4;4, or by an OSC 7501 blocked
+report such as Claude Code asking a question, was drawn as a
+still gradient band. It looked like a spinner that had
+stopped animating. Draw it as a flat bar in the paused color
+instead.
+
+Also skip tab bar cells with no tab when finding
+multi-selected cells, which passed nil to -[NSArray
+containsObject:] and failed the nullability sanitizer run.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Fix crash dragging a window's only tab with
+uneven tab widths
+
+Drag placeholder cells have a nil indicator, but
+PSMTahoeTabStyle read cell.indicator.isHidden through an
+implicitly unwrapped optional. When uneven tab widths were
+allowed, hiding the source window triggered a layout that
+measured the placeholders and trapped. Treat a nil indicator
+as hidden. Issue 13270.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-08: Don't treat the legacy Control setting's default
+as a remapping
+
+Installs from before Control had separate left and right
+remappings carry Control = 1, which means Control is not
+remapped. Reading LeftControl and RightControl from it
+passed the 1 through, so isAnyModifierRemapped returned YES
+and iTerm2 installed its filtering keyboard event taps for
+users who never remapped anything. A legacy value of 1 now
+resolves to the new defaults.
+
+The Keys pane only ever turned remapping on, so resetting
+the remappings to their defaults left the taps installed
+until relaunch. It now sets remapModifiers to
+isAnyModifierRemapped on every change.
+
+2026-12-08: Fix sixteen places where nil crossed a nonnull
+declaration
+
+The combined closing-check runs of 2026-12-08 passed their
+tests but failed the nullability verdict on 19 reports at 16
+locations, none in a migration unit's code. Each is fixed
+where it arises; nothing is baselined and the baseline stays
+empty. No behavior changes in the app.
+
+Nil that is legitimate, so the declaration now says
+nullable: - iTermRemoveNullPointers() in iTermVariables.m
+takes a nullable array
+  (a name with no links has no table entry).
+- -[iTermLoggingHelper setPath:...] takes a nullable path,
+and the
+  completion of -fetchAutoLogFilenameWithCompletion: gets a
+  nullable filename (nil when the profile does not log
+  automatically).
+- -statusBarDefaultTextColor and
+-statusBarComponentDefaultTextColor
+  return nullable; every caller already falls back to its
+  own color.
+- -[iTermTheme
+terminalWindowDecorationTextColorForBackgroundColor:...]
+  takes a nullable tab style and returns nullable.
+
+SDK calls given nil, guarded so the result is what the call
+gave: - -unionSet: in -substitutionsAfterPrompting skips a
+nil set.  - -isEqualToString: in
+-resolveDroppedTabGroupMembership:... is sent
+  only when the dropped tab has a group ID.
+
+Nil that only tests passed, fixed in the tests: -
+PTYMouseHandlerScrollWheelDispositionTests gives the handler
+real
+  collaborators and inert delegate stand-ins.
+- PTYTextViewAlternateScrollVerticalOnlyTests passes the
+text view's own
+  mouse handler.
+- MetalHDRTextUnderFadingCursorTests gives its frame a color
+space, as
+  the driver always does.
+- iTermTextDrawingHelper finds the stripes image in its own
+class's
+  bundle rather than that of a subclass defined in the test
+  bundle.  KittyLegacyPlaceholderLayeringTests had passed
+  only because the image was missing; the stripes are
+  translucent red and do not change its red image, so the
+  stripes test now uses the blue image.
+
+The triage rows are in nullability-triage.tsv and section 16
+of nullability-triage.md; bugs.md records the fix.
+
+Swift-Port: combined-run-nullability-reports-2026-12-08
+kind=fix
+
+2026-12-08: Add five owed release notes for fixes to
+features that shipped in a beta
+
+Bug fixes for HDR text with the GPU renderer off, HDR text
+beside a fading block cursor with it on, a kitty image
+deleted while folded, and kitty placeholder images in the
+scrollback across the alternate screen; and the
+retrospective debug log leaving out more private details,
+under Improvements. Each fixed feature is in v3.7.10beta3
+and each fix came after it.
+
+2026-12-08: Record the night of 2026-12-08 and the owner's
+answers of two days
+
+The rule for porting NSString categories, with what the port
+of NSString(CommonAdditions) found about hasPrefix and
+hasSuffix. The night's closing check results, the Kitty test
+that fails under the thread sanitizer, and four tool
+defects. The owner's answers: a key that dismisses an
+announcement stays consumed; fixes to features that shipped
+in a beta get release notes; plain arithmetic is allowed
+behind a guard; nullability reports are fixed, not
+baselined; the classifier is to report multi-target units
+and units whose header reaches a reserved file; a commit
+that ports several units carries one trailer for each.
+
+CLAUDE.md now requires the whole suite to pass under the
+nullability sanitizer before a push, with reports fixed in
+the code or the declaration and never suppressed or
+baselined.
+
+2026-12-08: Bind the superclass before asking it in the
+iTermThemeFrame port
+
+The type-aware lint (swift_ast_lints.py 7f6e75364) reported
+two iuo-objc-implicit-unwrap findings. In
+iTermThemeFrame._titlebarHeight() and in
+testCompactWindowFrameViewIsThemeFrameRegisteredByName, a
+class method was called on an AnyClass value, which goes
+through dynamic AnyObject lookup and yields an implicitly
+unwrapped function that is force-unwrapped without being
+bound.
+
+Both sites now cast to NSObject.Type first, so the call is
+resolved statically. Behavior is unchanged: NSThemeFrame's
+superclass chain is rooted at NSObject, so the cast succeeds
+whenever there is a superclass, and a nil superclass still
+gives false, as messaging nil gave NO in [[[self class]
+superclass] instancesRespondToSelector:_cmd]. In the test,
+iTermThemeFrame is an NSObject subclass, so the cast cannot
+fail.  Review: one round, no blocking findings; the comment
+reworded on its
+  non-blocking finding. swift_ast_lints.py and
+  swift_lints.py on the staged change: clean.
+Gate: tools/build.sh with no warning; iTermThemeFrameTests 8
+of 8.
+
+Swift-Port: iTermThemeFrame kind=port
+
+2026-12-08: Port NSString(CommonAdditions) to Swift
+
+-stringByRemovingEnclosingBrackets strips one matching pair
+of brackets or quotes (16 pairs, ASCII, fullwidth, CJK and
+curly quotes) from the ends of a string and repeats;
+-stringByDroppingLastCharacters: removes the last N UTF-16
+units. Both are now an @objc extension of NSString in
+NSString+CommonAdditions.swift, compiled into
+iTerm2SharedARC and pidinfo (pbxproj_swap.py --all-targets),
+with the same selectors and NSString results. The bodies
+stay on NSString APIs: length, substring(with:),
+trimmingCharacters(in:) and hasPrefix/hasSuffix called on
+the receiver as NSString.
+
+Imports: NSStringITerm.h no longer imports the deleted
+header.  iTermPathCleaner.m and iTermPathFinder.m, compiled
+in both targets, import iTerm2SharedARC-Swift.h under
+ITERM2_SHARED_ARC and pidinfo-Swift.h otherwise.
+sources/Settings/iTermColorPresets.m (reserved) gains only
+#import "iTerm2SharedARC-Swift.h": it got the declaration
+through NSStringITerm.h, so the port forces this line
+(reserved.md allows it).  The methods are public because
+pidinfo has no bridging header and its generated header
+lists only public members. check_nonnil_locks.py drops the
+deleted .m from HELPER_SHARED_FILES (its project test
+passes).
+
+Qualifying: Path: trivial; 37 body lines (28 + 9).
+Reflective entries: none. The reviewer ran entry_points.py
+for both
+  selectors on the current database: no selector references,
+  no xib, sdef or plist entries, and the same callers git
+  grep finds.
+Tests: 25 new (16 Swift, 9 Objective-C declaring the
+category locally),
+  seen passing on the Objective-C; both bodies replaced by
+  wrong-value returns (self plus "!BRACKETS" or "?DROPPING")
+  failed all 25 in one rebuild, each with its own method's
+  marker. Passing on the Swift, with
+  NSStringITermCategoryTests (136).
+Snapshot: NSString before and after are byte-identical
+(cmp). The
+  comparison reports FAIL only for the pre-existing
+  duplicate -isNumeric (the app and FMCore), present
+  identically in both and outside the unit. The before
+  snapshot compared with itself fails the same way, so this
+  is a defect of compare_runtime_snapshots.sh against the
+  owner's rule of 2026-11-25, recorded in bugs.md
+  (workflow.md section 2).  No CHECK AGAINST THE SOURCE
+  lines.
+Bridging: the ObjC signatures are unchanged (NSString *
+_Nonnull,
+  NSInteger). Swift callers now get NSString rather than
+  String; the one Swift caller, NSStringITermCategoryTests,
+  converts with `as String`.  Returning NSString keeps
+  returning the receiver itself (identity, and a mutable
+  receiver unchanged), which a String result would copy.
+String semantics, pinned by tests: both count UTF-16 units,
+so dropping
+  can split a surrogate pair or a decomposed character, and
+  a bracket followed by a combining mark is still matched;
+  lone surrogates pass through. hasPrefix/hasSuffix compare
+  literally for a Foundation string and by canonical
+  equivalence for a native Swift string bridged to NSString
+  (U+2329/U+232A against the table's U+3008/U+3009); calling
+  them on the receiver keeps both. No NSRange search or
+  NSNotFound; no nil result. A negative count gives "" as
+  the C signed-unsigned comparison did; whitespace at one
+  end makes the bracket strip cut the whitespace instead of
+  the bracket; both kept.
+No thread assertion: neither method touches shared state,
+and callers
+  run on several queues (pidinfo, the path finder's queue,
+  the main thread).
+Build: tools/build.sh with no warning (pidinfo built as a
+dependency);
+  xcodebuild -target pidinfo -configuration Deployment
+  succeeded.
+Review: one round, no blocking findings (a differential
+probe of over a
+  million calls per method against the deleted Objective-C
+  found no difference); two comments corrected on its
+  non-blocking findings.
+Gate: tools/build.sh with no warning;
+NSStringCommonAdditionsTests,
+  NSStringCommonAdditionsObjCTests and
+  NSStringITermCategoryTests 161 of 161;
+  test_check_nonnil_locks.py 60 of 60.
+
+Swift-Port: NSString(CommonAdditions) kind=port
+
+2026-12-08: Port iTermThemeFrame and NSWindow(iTermWindow)
+to Swift
+
+iTermThemeFrame is the frame view of compact terminal
+windows and panels, named by iTermWindowImpl.m's
++frameViewClassForStyleMask:; its -_titlebarHeight gives
+NSThemeFrame's height for the default flavor (or 1 if
+NSThemeFrame lacked the method), 1 for one point and 0 for
+zero points. -[NSWindow ptyWindow] returns the window if its
+class adopts PTYWindow, else nil. The rest of PTYWindow.m
+stays. NSFrameView, NSTitledFrame, NSThemeFrame and
+NSThemeFrame(Private) move verbatim to PTYWindow.h so Swift
+can subclass NSThemeFrame. The category is an
+@objc(iTermWindow) @implementation extension of the
+PTYWindow.h declaration, so the selector, nullability and
+result seen by both languages are unchanged. The Swift goes
+in iTermWindowBorderView.swift because pbxproj_swap.py
+cannot add a file while PTYWindow.m remains.
+
+Qualifying: Path: trivial; 21 body lines (14 + 7).
+Reflective entries: none in the census; iTermThemeFrame's
+runtime name
+  (sent class by iTermWindowImpl.m) is covered by
+  testCompactWindowFrameViewIsThemeFrameRegisteredByName.
+Tests: 8, passing against the Objective-C; one broken body
+per method
+  (-_titlebarHeight returning 7, -ptyWindow inverted) failed
+  all 8 in one run, each with its own method's wrong value.
+Snapshot: PASS. NSWindow identical. iTermThemeFrame:
+-initWithFrame: and
+  -initWithCoder: are inherited (no initializer or stored
+  property); not observed or swizzled.
+Unknown flavor: the C assert(NO), live in every build,
+became
+  it_fatalError in @unknown default.
+Bridging: ptyWindow's unannotated result is (any
+PTYWindow)?; Swift's cast
+  to an @objc protocol checks the class as
+  -conformsToProtocol: does, and nothing in the tree
+  overrides it.
+No thread assertion: AppKit calls -_titlebarHeight;
+-ptyWindow is called
+  from many places and reads no state.
+Review: one round, no blocking findings; two comments
+reworded on its
+  non-blocking findings.
+Gate: tools/build.sh with no warning; iTermThemeFrameTests 8
+of 8.
+
+Swift-Port: iTermThemeFrame kind=port Swift-Port:
+NSWindow(iTermWindow) kind=port
+
 2026-12-07: Fix build warnings and treat warnings as errors
 everywhere
 
