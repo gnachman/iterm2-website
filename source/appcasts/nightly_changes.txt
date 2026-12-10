@@ -1,3 +1,722 @@
+2026-12-09: Update the quit prompt footer test for the new
+Settings path wording
+
+The footer now names the setting with iTermSettingsPath, so
+get the expected path from SettingsPathReference instead of
+spelling out the old one.
+
+2026-12-09: Offer "Reset to " in the terminal type combo box
+
+The terminal type field, the new Settings window's one combo
+box, had no "Reset to " in its context menu, as the classic
+window's does. The item is shared by text fields and combo
+boxes now. Also put SettingsFormItem's doc comment back on
+it.
+
+2026-12-09: Show the fitted image after a drop, and let the
+icon well take drops
+
+An editable image well showed a dropped image as it was,
+after its delegate had shown what it stored for it, since
+NSImageView sets the image when the drop concludes: in Scale
+to Fill mode the background preview showed a crop of the
+full-size image. The well leaves the picture as its delegate
+made it; both Settings windows' delegates load it
+themselves. The new window's custom icon well, which its
+help says takes drops, now does, as the background image
+well does. The First Responder table records the well's cut:
+and paste:, which keep it from editing its picture.
+
+2026-12-09: Put two doc comments back on their functions,
+and update the doc's Edit Session search
+
+2026-12-09: Don't leave a modifier row's title bold after
+leaving iTerm2
+
+A modifier key released while another app is active isn't
+seen, so its row title stayed bold. It's regular while
+iTerm2 isn't active, and shows the keys held when it becomes
+active again.
+
+2026-12-09: Keep the background image well from changing its
+picture unstored
+
+An editable image well took drops of image data with no
+file, and let delete, cut and paste change its picture,
+without telling its delegate, so the preview showed
+something the profile didn't have. It now refuses drops
+without a file URL and ignores delete, cut and paste, in
+both Settings windows.
+
+2026-12-09: Make Settings search again when the installed
+sounds are found
+
+The bell sound is found by the installed sounds' names, but
+search made its index once, on the first search, usually
+before anything had scanned the Sounds folders, and kept it.
+Search now starts a scan when it's made, makes its index
+again when the sounds change, and says so, and the sidebar
+runs a search it's showing again.
+
+2026-12-09: Find the bell sound setting by the installed
+sounds' names
+
+The classic window's bell sound menu lists the installed
+sounds once the Sounds folders have been scanned, so its
+search finds the setting by their names ("Submarine"); the
+new window's didn't. Its search words now include them, as
+the index is made. The test comparing the two windows'
+search failed or passed depending on whether an earlier test
+had let the scan finish; it now waits for the scan, so it's
+the same either way.
+
+2026-12-09: Give the "Reset to " menu hook the selector the
+field editor asks for
+
+The new Settings window's text fields never showed "Reset to
+": Swift named the hook textView:menu:for:at:, since the
+field doesn't adopt NSTextViewDelegate, while the field
+editor asks its delegate for
+textView:menu:forEvent:atIndex:. The selector is spelled out
+now, and the test checks the field responds to it.
+
+2026-12-09: Note the search and parity changes in the
+Settings rewrite doc
+
+2026-12-09: Store the default that "Reset to " restores in
+the classic Settings window
+
+Choosing "Reset to " in a classic Settings text field's
+context menu showed the default, but only until editing
+ended: it set the field's string while the field editor held
+what was being edited, and nothing told the control, so the
+old value stayed stored. The field editor now replaces its
+own text as typing does, which the control stores.
+
+2026-12-09: Save the profile order that undoing a move
+restores
+
+Undoing a drag that reordered profiles put the old order
+back in the list but didn't save it, so the dragged order
+came back after a relaunch. Undo now saves the order it
+restores, as a drop does. Both Settings windows (and the
+Profiles window) share the list.
+
+2026-12-09: Bold the modifier key rows' titles while their
+keys are pressed
+
+In the classic window, Profiles > Keys' left and right
+Control and Command rows and the fn row go bold while that
+key is held, to show which key is which. The new window's
+Other Modifiers rows do too.
+
+2026-12-09: Offer "Reset to " in the new Settings window's
+text fields
+
+A text field holding a setting's value in the classic window
+has "Reset to " (the default, or Empty Default) first in its
+context menu when it holds something else. The new window's
+text, number and decimal fields have it now, and choosing it
+stores the default, which the classic window's item didn't.
+
+2026-12-09: Let image wells take dropped files again
+
+Dropping an image on the background image well did nothing
+in either Settings window. The well read the drop as the
+property list of filenames the old filenames pasteboard type
+held, which a file URL isn't (it even raised an exception
+for an image), so its delegate never heard of the drop.  It
+reads file URLs now. The new window's well also never
+registered for drops, since it's made in code and registers
+only when awoken from a nib; it does now, and is editable,
+as the classic window's is.
+
+2026-12-09: Show a session's own profile changes in the new
+Edit Session window
+
+A session changes its own profile (colors set by escape
+sequences, its badge, a script setting a property) in a
+model that doesn't post the notifications pages listen for,
+so Edit Session kept showing the old values.  It now listens
+for the notification the session posts with its profile's
+guid, as the classic window does.
+
+2026-12-09: Restore what the new Settings window's title and
+jobs fields lost
+
+The custom window and tab title fields complete variables
+and functions again, for the window or tab they title, and
+warn when a title uses a session's variables directly, as
+the classic window's do. Editing the jobs to ignore
+refreshes terminals, as the classic window does, and the
+blur radius slider starts at 0.1, as the classic one does.
+
+2026-12-09: Fix "minum" in a badge search phrase, and make
+storesBool mean something
+
+"Badge minum and maximum width", copied from the classic
+window, kept "badge minimum" from finding Edit Badge; it's
+spelled right in both windows now.
+
+SettingsToggleCatalog's storesBool was always true, so it
+didn't keep a trigger from writing a Bool over a number. A
+synthetic checkbox named for a stored setting now stores a
+Bool only if the setting's default is one.
+
+2026-12-09: Keep the settings pickers offering what they
+used to
+
+The Set Profile Setting trigger stopped offering Disable
+Printing and Disable Smcup Rmcup, which the new Settings
+window says positively ("Sessions may initiate printing"),
+since the trigger stores On as true and so can't offer an
+inverted checkbox. A checkbox can now have a name said the
+way its setting is stored, and the trigger offers it under
+that name, as the classic window did. Existing triggers mean
+what they did.
+
+A Toggle Setting key binding whose setting the new picker
+doesn't offer (one the classic window did, such as
+OpenArrangementAtStartup) lost it when the binding was
+edited and saved, since the picker reported no selection.
+The picker now keeps it, showing its saved name, until
+another setting is chosen or the action changes.
+
+2026-12-09: Search Edit Session's own pages
+
+Edit Session searched Settings' pages and mapped each result
+to where the setting is in Edit Session by the settings it
+edits. That lost results whose key is a custom view's
+identifier (the session title's components), never found the
+checkbox only Edit Session has (Prevent Automatic Profile
+Switching), and could offer a control in a section Edit
+Session hides (the locale). Edit Session now indexes its own
+pages, leaving out what's hidden while editing a session,
+and Settings leaves out what's shown only then (the snippets
+filter on Profiles > Session, which could be picked over the
+one on Profiles > General). Edit Session's session title
+menu is found by the same words as Profiles > General's.
+
+2026-12-09: Describe Settings search strings to translators
+by what they find
+
+The comments on the new Settings window's search strings
+said they came from the classic window, which doesn't help a
+translator and won't mean anything once it's gone. Each now
+names the setting it finds and where it is in Settings, and
+says whether it's other words for it, a description, one of
+its choices, or the name a search result shows.
+
+2026-12-09: Show the tooltips the new Settings window left
+out
+
+Some of the classic window's tooltips were kept in the new
+window only as search keywords: Keep non-default background
+colors opaque, Subtitle, Apps can change this (both option
+keys), and Allow application keypad mode.  They're tooltips
+again. Apps can change how keys are reported gets the note
+about itself from its classic tooltip, which began with the
+keypad checkbox's, copied by mistake. Their translations
+come from the keywords, the note's from the end of the
+classic tooltip's.
+
+A new test checks that each classic tooltip is shown in the
+new window, as a tooltip or help, unless it was rewritten or
+belonged to another control.
+
+2026-12-09: Drop search keywords that repeat what Settings
+already says
+
+Many of the new Settings window's search keywords were the
+classic window's phrases for a control, kept so its search
+would find everything the classic one did. Where a phrase
+adds only filler words ("Enable custom tab title for new
+tabs" beside "Use custom tab title") or words the control's
+own text, menu items, or surroundings already have, it's
+gone, along with its translations. The Advanced GPU settings
+document reuses its checkboxes' titles instead of copies of
+them.
+
+The test comparing the two windows' search no longer
+requires filler words, and lists the few other classic words
+that are rightly dropped.
+
+2026-12-09: List the settings actions can toggle from the
+new Settings window's pages
+
+The Toggle Setting key action's picker and the Set Profile
+Setting trigger listed checkboxes from the classic Settings
+window, loading its whole nib. They now read the new
+window's page definitions (SettingsToggleCatalog):
+checkboxes that turn a stored setting on and off and aren't
+hidden from actions.
+
+The picker selects a saved action by its setting even when
+the action was made under another name, since names in the
+new window differ.  The classic window's Advanced GPU and
+Filter Alerts checkboxes are now offered too; it can toggle
+them, but its list left them out. Hotkey window settings and
+the triggers' interpolated strings setting are hidden from
+actions, since Toggle Setting still changes settings through
+the classic window, which can't reach them.
+
+A node's accessibility name, which the two "Apps can change
+this" checkboxes use, is now part of the node, so the
+pickers can use it too.
+
+2026-12-09: Search the new Settings window's own pages,
+without the classic window
+
+The new window's search used the classic window's index, so
+the first search loaded the whole classic Settings nib.
+Search documents now come from the pages: a control's title
+or row label, its tooltip and help, its choices, and the
+page and sections it's in, indexed by the same engine.
+Buttons and custom views that the classic panes added to the
+index by hand have documents too, as do Advanced's settings
+and the Profiles list's Bonjour item.
+
+Where the new window names a setting differently, the words
+the classic window found it by are kept as search keywords,
+so the same searches find it. A test compares every classic
+document with the new ones, with listed exceptions such as
+tooltips the classic XIBs copied from other controls.
+
+2026-12-09: Reveal the AI plugin's status in the new
+Settings window
+
+The warning about a missing AI plugin has a Reveal in
+Settings button, which asked for a key the new window didn't
+have, so it opened the classic window. The plugin's status
+is now named for that key, and a place can be found by a
+custom view's identifier.
+
+The test of the settings the app links to now finds them in
+the sources, so a new link can't be missed, and checks
+profile settings in Edit Session too.
+
+2026-12-09: Localize the browser pages, Companion settings,
+and more
+
+Wrap about 440 user-visible strings that were always in
+English and translate them into every language in the
+catalog: - The browser's built-in pages: settings, history,
+bookmarks, site
+  permissions, welcome, and onboarding. Their text now comes
+  from iTermBrowserPageStrings through the template
+  placeholders.
+- The controls the browser adds to web pages: the named mark
+editor, the
+  autofill and password buttons, and reader mode.
+- The Companion Device Settings window, its alerts, and
+plugin errors.  - Status bar components, session indicators,
+terminal buttons, tmux and
+  password manager messages, Python runtime install errors,
+  and other scattered strings.
+
+Scripting API error reasons stay in English because scripts
+may compare them.
+
+Also fix bugs found along the way: - Clear Cookies and Clear
+All Data in the browser's settings page did
+  nothing. Injected copies of the functions replaced the
+  page's own and left out the session secret, so the
+  messages were dropped.
+- Clear All Data would have erased the whole browser
+database. It now
+  deletes browsing history and keeps bookmarks, named marks,
+  and site permissions.
+- The Companion relay timer dropped zero units, so 1h 0m 5s
+showed as
+  "1h 5s".
+- The history page parsed a localized date string, which
+gave wrong
+  dates in regions that don't put the month first.
+- Use the current name of the Privacy & Security settings
+pane.
+
+2026-12-09: Localize the reasons shown when confirming quit
+
+The reasons listed under Why am I being prompted? were
+always in English. Move them into the string catalog and
+translate them. The count of additional running jobs is now
+a catalog plural, and short job lists use NSListFormatter
+rather than a hardcoded and.
+
+Also translate APIHelper.AuthReasonParentGrant, which had
+not yet been extracted into the catalog. The rest of the
+catalog diff is extract_strings.sh putting locales in
+canonical order.
+
+2026-12-09: Run three units at a time at night, qualify
+between ports without a database refresh, and move the
+night's hard limit two hours later
+
+qualify_unit.py gains --db-base COMMIT: a unit may be
+qualified from a database behind HEAD when every commit
+since COMMIT is a port or a document change, and neither
+those commits nor the uncommitted change (a collected unit
+held staged; the option assumes that is the only uncommitted
+code) touch the unit's files, the files its compiles read or
+its project entries, add Objective-C app files, or add
+Objective-C naming its classes (exit 16 otherwise, marked
+temporary when only the uncommitted change is the cause;
+such a refusal is settled by qualifying again once that
+change is committed or put away). Files changed since COMMIT
+that may use the unit make the use conditions (2, 3d, 3e,
+3f, 4g) MANUAL, and 6 and T8 too when such a file is
+per-frame or per-token code. Files under tools/ count as
+test files.
+
+The nightly prompt, orchestration.md, lifecycle.md,
+phase0.md and the skill make three parallel units an
+instruction and use the new check, with no database refresh
+between ports. NIGHTLY_MAX_SECONDS is 28800 and
+NIGHTLY_STOP_AT 09:00: for the midnight start, closing
+checks by 06:00, clean stop 07:15, hard limit 08:00.
+decisions.md records the owner's approval.
+
+2026-12-09: Fix the status bar's Triggers Menu toggling the
+wrong trigger
+
+The menu's names left out triggers that could not be parsed,
+but the position in that list was used as an index into all
+of the profile's triggers. After a malformed trigger, such
+as one in a hand-written dynamic profile, each item showed
+another trigger's checkmark and toggled that trigger.
+
+Look up names by index instead and skip the malformed ones,
+so the remaining items keep their triggers' real indexes.
+
+2026-12-09: Auto-request review only when the main session
+is done
+
+The workgroup's auto-request review toggle fired on any
+change from working to idle, so interrupting a turn could
+start a review. It now fires only when the status becomes
+done.
+
+The working status can expire to idle just before the same
+turn's done arrives, and a turn blocked on the user can go
+straight from waiting to done, so the port now remembers
+that a turn is awaiting done across idle and waiting. That
+is seeded from the status text when the workgroup is
+entered, so a turn already running then still requests a
+review.
+
+Auto-send clippings is unchanged.
+
+2026-12-09: Show the status bar's Triggers Menu when there
+are triggers. Issue 13273
+
+The component's emptiness check was inverted, so with Remove
+components with empty values on it was hidden in sessions
+that had triggers and shown in those that had none.
+
+Also lay out the status bar when a session goes between
+having triggers and having none. Nothing else did, so the
+menu could stay hidden or shown until some other change
+caused a layout.
+
+Declare the tab style passed to
+statusBarEdgeSeparatorColorForTabStyle: nullable. It is nil
+when the session isn't in a terminal window, which the
+method already handled.
+
+2026-12-09: Fix crash when half a surrogate pair is typed
+while input is deferred
+
+Some programs, such as Hammerspoon, type an emoji as two key
+events with half of a surrogate pair in each. The first half
+is saved until the second arrives, so it converts to nil
+data. When writes were being deferred (Buffer Input, a
+pending report, or a pending bracketed paste) that nil was
+added to _dataQueue, which raised an exception. Return early
+when there is no data.
+
+Also keep reports away from the saved half. A report sent
+between the two halves used to clear it, which lost the
+emoji.
+
+Issue 13272
+
+2026-12-09: Use system colors and SF Symbols in the tip of
+the day
+
+The card had a hardcoded lavender title bar and blue-violet
+PNG icons.  The Learn More icon had an opaque white fill
+that showed in dark mode.
+
+Make the title bar match the card, use the link color for
+buttons and the separator color for dividers and the border,
+and replace the PNGs with SF Symbols that are tinted again
+when the appearance changes.  Blend the dividers, since the
+separator color is translucent.
+
+2026-12-09: Don't detach from tmux when a mirrored paste
+buffer is already gone
+
+With clipboard mirroring on, iTerm2 answers
+%paste-buffer-changed with show-buffer. If the buffer was
+deleted in the meantime, as with "tmux set-buffer text \;
+paste-buffer -d", tmux replies with an error, which ended
+the connection. Tolerate it and leave the clipboard alone.
+
+Issue 13282
+
+2026-12-09: Fix crash when logging key events from the event
+tap thread
+
+With debug logging on, iTermEventTapCallback logged an
+NSEvent. Its description translates the key code using input
+source APIs that assert they're on the main queue, but since
+4b9c910c1 filtering taps run on their own thread. Log the
+raw CGEvent fields instead.
+
+2026-12-09: Fix typo in app.py (#875) 2026-12-09: Write
+plain arithmetic unless overflow is plausible, and record
+the owner's answers of 2026-12-09
+
+The owner relaxed the integer arithmetic rule for ports:
+plain operators for counters, indexes and other
+program-owned values, and always in tests. The checked
+helpers stay for outside data, multiplication, shifts,
+negation, narrow types and unsigned subtraction.
+translation-rules.md, the dossier table, stage-two.md and
+decisions.md say so, and swift_ast_lints.py stops flagging +
+and - on 64-bit types (- only when signed) and any
+arithmetic in test code.
+
+Also recorded: paths, the user's own user name and trigger
+regular expressions are not private in the retrospective
+log, which shortens that bug file to seven sites; browser
+extension work is on hold, and its bug file says so; the
+isNumeric rename and what it means for the runtime snapshot
+comparison; and the two thread sanitizer entries in bugs.md,
+now fixed.
+
+2026-12-09: Document how APIs and terminals measure spacing
+combining marks
+
+2026-12-09: Stop passing nil from two profile change
+observers
+
+-[iTermAPIHelper profileDidChange:] passed a missing journal
+on to +[NSSet setWithArray:] when
+kReloadAddressBookNotification came without user info.
+ProfileModel always attaches the journal, but tests that
+stand in for the model post the notification bare, and the
+helper observes it once its shared instance exists. It now
+returns early.  Before, the missing journal gave an empty
+set and the method did nothing, so the behavior is
+unchanged.
+
+-[PTYSession sessionHotkeyDidChange:] passed its profile's
+GUID to -isEqualToString: without checking it, and a tmux
+client session built from a profile with no GUID (which only
+tests make) passed nil. It now treats a missing GUID as not
+matching, as -isEqualToString: did.
+
+Both reports came from whole-suite runs only when an earlier
+test in the same worker had left the observer behind, so
+they depended on the order tests were spread across workers.
+ProfileChangeNotificationNilTests sets up each observer
+itself and reproduces each report before the fix.  No user
+can see a difference, so no release note.
+
+Swift-Port: nullability-profile-change-and-session-hotkey
+kind=fix
+
+2026-12-09: Rename NSString's isNumeric to it_isNumeric
+
+Apple's private FMCore framework adds its own -[NSString
+isNumeric]. When two categories define the same method,
+whichever image the runtime attaches last wins, and FMCore's
+version answers YES for the empty string where iTerm2's
+answers NO. A probe shows that loading FMCore after launch
+replaces the app's method. FMCore is loaded in the
+ModernTests test host, which is iTerm2.app itself, and
+XCTest alone does not load it; whether the app loads it
+outside tests was not established, so no release note.
+
+The method and its callers are renamed; nothing else
+changes.  NSStringITermCategoryTests now guards isNumeric
+with the other selectors Apple frameworks also implement (it
+fails while the app still defines -isNumeric), and new tests
+pin the empty string, ASCII digits, non-ASCII decimal digits
+and strings with a non-digit.
+
+Swift-Port: NSString(iTerm)-isNumeric-rename kind=fix
+
+2026-12-09: Fix thread sanitizer races in the kitty and byte
+count test fixtures
+
+KittyPlaceholderTests and KittyRestorationTests made every
+screen of a test the delegate of one ReportingSession. A
+FakeSession forwards a join's restore of shared state to its
+screen property, which named the screen made last, so
+joining the first screen merged the second screen's grid
+while the second screen's mutation queue was writing it
+(-[VT100Grid currentDate] against -[VT100Grid
+setCurrentDate:]). Each screen now has its own session, as
+FlagAcrossWritesTests does. In the app each PTYSession is
+the delegate of exactly one screen.
+
+TokenExecutorByteCountTests installed its delegate's onToken
+and onDidExecute hooks on the main thread after adding
+tokens to a paused executor. A paused executor with no
+permits still runs execute() for the queued tokens, executes
+none of them, and reports zero bytes to the delegate, which
+read onDidExecute on the executor's queue while the main
+thread wrote it. The delegate's mutex now guards both hooks.
+The thread runs before this change did not reproduce this
+race, so the fix rests on reading the code, not on a
+before-and-after run.
+
+Test code only.
+
+Swift-Port:
+tsan-races-kitty-restoration-and-byte-count-tests kind=test
+
+2026-12-09: Record the night of 2026-12-09: bug files, tool
+and test notes
+
+- Delete the Use Selected Profile bug file: fixed upstream,
+since
+  -changeProfile: now goes through
+  EditSessionProfileActions, which follows the new profile
+  before comparing (EditSessionUseSelectedProfileTests).
+- Bring the retrospective log bug file up to date after the
+new Settings
+  window: the login command in ITAddressBookMgr.m is now
+  redacted, and the TriggerController.m site moved to line
+  1297.
+- bugs.md: pbxproj_swap.py cannot replace a .m in one target
+and drop it
+  from another; two thread sanitizer races outside the
+  baseline seen in the night's closing thread run, both in
+  test code or tests that arrived upstream (VT100Grid
+  currentDate in the kitty restoration tests, and
+  TokenExecutorByteCountTests' own delegate).
+
+2026-12-09: Port iTermBlockCanceller to Swift
+
+iTermBlockCanceller is the iTermCancelable that runs a block
+the first time it is cancelled. Two Objective-C files create
+it (iTermURLActionHelper.m and iTermSlowOperationGateway.m),
+on the main thread, and both already import
+iTerm2SharedARC-Swift.h. The iTermCancelable protocol stays
+in iTermCancelable.h, which keeps only the protocol; that
+header is already in the bridging header, so the tests
+needed no bridging-header line against the Objective-C.
+
+Path: light (not trivial: T2, T8, T9); 14 body lines. The
+MANUALs 3f and 6 are settled in the dossier: the -block and
+-cancelOperation text hits belong to other classes, and the
+PTYTextView users are click handling.
+
+Project file: pbxproj_swap.py refuses to replace
+iTermCancelable.m, which is in two targets ("refused:
+iTermCancelable.m is in 2 targets (iTerm2SharedARC,
+pidinfo); pass --all-targets to replace it in every one"),
+and --all-targets would put the Swift in pidinfo, which has
+no bridging header and so cannot see the iTermCancelable
+protocol. The Swift file was added to iTerm2SharedARC alone
+with "pbxproj_swap.py --m
+sources/Infrastructure/iTermCancelable.m --add-swift
+sources/Infrastructure/iTermBlockCanceller.swift --target
+iTerm2SharedARC". iTermCancelable.m keeps only its import
+and is still compiled in both targets. Nothing compiled in
+pidinfo uses iTermBlockCanceller: the code database's only
+pidinfo unit reading iTermCancelable.h is iTermCancelable.m
+itself, and a text search of all 19 pidinfo sources finds no
+use.
+
+Swift signatures: the header made no nullability claims.
+init(block:) takes an optional closure, because the
+Objective-C tolerated a nil block (nullability.md section 6,
+the safe direction), and block is optional, since it is nil
+after cancellation. -initWithBlock: now returns nonnull, as
+every Swift initializer does. -init, which was NSObject's
+and gave a canceller with no block, is declared as a
+convenience initializer delegating to the @objc designated
+initializer with nil, so it behaves as before and allocates
+once.
+
+Tests: iTermBlockCancellerTests (10, Swift) and
+iTermBlockCancellerObjCTests (3, Objective-C, the class
+found by name), all seen passing against the Objective-C,
+then against the Swift unchanged. Seen failing, the
+Objective-C bodies broken one at a time by doing a wrong
+thing: the getter returning nil and cancelOperation not
+running the block (6 Swift tests and the Objective-C
+stack-block test); initWithBlock: storing nil (7 Swift
+tests); cancelOperation not clearing the block (3 Swift
+tests; that run used an earlier version of the re-entrancy
+test, and the final version was seen failing in the first
+and fourth runs repeated with both test classes);
+initWithBlock: substituting an empty block for nil and
+cancelOperation clearing after the call (2 Swift tests and
+the Objective-C nil-block test). The two plain -init tests
+were seen failing against the Swift, with init() passing an
+empty block. The stack-block test fails only by its getter
+and call checks: whether the block is copied cannot be shown
+failing without undefined behavior, since ARC and Swift's
+block bridging both copy a block stored in a strong
+reference.
+
+The block property stays a get-only @objc property over
+private storage: @objc private(set) var would add -setBlock:
+to the runtime and make the property read-write (traps.md; a
+probe printed setBlock: in the method list and the
+attributes T@?,N,C).
+
+Snapshot: compare_runtime_snapshots.sh passes. CHECK AGAINST
+THE SOURCE: nothing observes or swizzles the class; the
+block property's copy ownership is unrecorded for Swift, and
+the generated declaration says readonly, copy; the ivar
+_block is gone and nothing reaches it by name; -init and
+-initWithBlock: are declared by the Swift class, not stubs.
+The NSObject protocol property copies and the ivar layout
+are expected differences.
+
+Swift-Port: iTermBlockCanceller kind=port
+
+2026-12-09: Give run_tests.expect a -nullability flag
+
+tools/run_tests.expect -nullability [-parallel] [TEST ...]
+runs the same tests with the nullability sanitizer on, so
+that whoever runs tests can run them under the sanitizer
+with one command instead of a separate script with different
+conventions. The flag hands the run to
+tools/swift_migration/sanitizer_tests.sh nullability
+(-parallel becomes --parallel), which keeps its own build
+products under tmp/sanitizers, so the normal build is not
+disturbed, and judges the reports against the nullability
+baseline.
+
+The script spawns the sanitizer run, shows its output and
+reads it for test results, so a run that executed no tests
+or a test name that matched nothing fails as it does in a
+plain run. The output ends with the test result and the
+verdict line, and the exit status is the sanitizer script's,
+or 1 when its run printed no verdict. An interrupt reaches
+the sanitizer script at once, even during its silent build,
+and RUN_TESTS_STALL_SECONDS becomes its --stall-seconds.
+Without the flag nothing changes.
+
+New tests in
+tools/swift_migration/tests/test_run_tests_expect.py run the
+script against stand-ins for sanitizer_tests.sh and
+xcodebuild, for the argument translation, the exit status,
+the closing lines and an interrupt during a quiet run.
+
+CLAUDE.md now asks for tests to be run with -nullability, in
+place of a whole-suite sanitizer run before every push,
+which took about an hour.
+
+Swift-Port: migration-tools kind=tool
+
 2026-12-08: Record kitty's reverse wraparound and
 last-column wrap behavior
 
