@@ -1,3 +1,777 @@
+2026-12-10: Choose a lone match when Return is pressed in
+the profile filter
+
+The classic window's list does this only when its delegate
+handles a double click, which the new window's didn't.
+
+2026-12-10: Show Tile and Scale to Fit in the background
+preview as the terminal draws them
+
+Tile showed one copy of the image; it now repeats the image
+across the well at the size the terminal draws it on the
+window's screen, keeping the image prepared for tiling so a
+live resize doesn't prepare a large image again at every
+step. Scale to Fit now enlarges a small image.
+
+2026-12-10: Don't turn off the GPU renderer when the cursor
+color changes
+
+Laying out a SessionView disables Metal until the next
+frame. Every profile change, including a cursor color set by
+an escape sequence, laid it out by way of -setToolbarItems:,
+and a full profile reload did so by way of
+-setProgressBarHeight: as well. Lay out only when the
+toolbar comes or goes or the progress bar's height changes.
+
+Two things relied on the needless layout. The bottom status
+bar now causes a layout when it is shown or hidden, and the
+active pane border is updated when its setting or color
+changes. Updating the border of a view that isn't in a
+window no longer passes a nil window to the corner radius
+detector.
+
+Issue 13281
+
+2026-12-10: Don't dereference a nil view when a stand-in
+takes a status bar
+
+A session's view is nullable. A session without one has no
+find driver or status bar view to give to its stand-in, so
+don't ask for them. If the stand-in had a view this would
+have dereferenced nil. The app always gives both sessions
+views, so this is only a safeguard.
+
+2026-12-10: Fix typo in ccs.rst (#877) 2026-12-10: Introduce
+rich tabs in What's New, at launch, and in the Claude Code
+installer
+
+What's New has a new page about rich tabs, and the Claude
+Code installer has an optional last step. Each opens a
+window that turns rich tabs on for one profile or all of
+them. People who used iTerm2 before also see that window
+once at launch, after windows are restored, unless
+generative AI is disabled, a profile already has rich tabs
+on, or What's New shows at that launch.
+
+After turning rich tabs on, another window offers to move
+the tab bar to the left side or to revert to the original
+settings. Unless they revert, the setting is then revealed
+in Settings.
+
+This depends on some fixes to dynamic profiles: - A key
+removed from a rewritable profile is now removed from its
+file even
+  if its parent doesn't have it.
+- Parents load before their children, so children don't
+inherit stale values.  - There's an alert if a profile's
+file can't be changed to mark it rewritable.
+
+2026-12-10: Plain author runs, no sanitizer in the gate, one
+build at a time, VM2
+
+The night of 2026-12-09 ported five small units in the whole
+night. One author spent 62 minutes on sanitizer runs for
+tests that execute in 19 seconds, the gate ran the same
+sanitizers again, three authors and the gate built at once
+(load averages of 88 to 177), and the closing checks took 77
+minutes before the lints against 75 reserved. The
+orchestrator proposed three changes and the owner answered
+Yes, do all three.  (decisions.md, 2026-12-10):
+
+- Migration authors run only a plain build and the unit's
+plain tests,
+  with no nullability, integer or thread sanitizer, and
+  after a small edit rerun only what the edit touches. In
+  run_tests.expect, -nullability hands the run to
+  sanitizer_tests.sh, a separate build of the app, so for
+  migration authors the plain run is the rule and the unit's
+  nullability verdict comes from the closing combined run.
+- The per-unit gate runs no sanitizer (README.md section 5,
+step 4
+  replaced). The nullability and integer verdicts come once,
+  from the closing checks' combined run. A report outside a
+  baseline is attributed by a targeted run of the suspected
+  units' tests in the same mode, which reuses the build just
+  made; the unit is then fixed or reverted as for any
+  closing check failure, or stays landed, closing checks
+  pending when there is no time. A report no unit's tests
+  reproduce leaves the units pending, goes to the report and
+  owner-queue.md, and is never added to a baseline. A day
+  session that lands a unit runs at least the combined run
+  before it ends.
+- Builds and test runs in a checkout and its lanes run one
+at a time in
+  a new tool, tools/swift_migration/build_queue.py, by day
+  and by night.  Its flock lives in the checkout's lanes
+  directory, so the nightly clone and the owner's checkout
+  do not block each other. Agents run a build or test as two
+  foreground commands: `build_queue.py start -- COMMAND`
+  returns at once with a job id, and `build_queue.py wait
+  JOB` returns the command's own exit status with the end of
+  its log, or exits 86 (a status no script in tools/ uses)
+  saying the job is still running after 540 seconds, so a
+  wait always returns before the Bash tool's 600-second
+  limit would move it to the background.  `build_queue.py
+  stop JOB` ends a job, queued or running, and its process
+  group, for a mutation run at its timeout or a job still
+  running at hand-back. After a signal the command gets 120
+  seconds, longer than suite_guard.py's 30-second cleanup,
+  before it is killed; a command that cannot be started is
+  reported with status 127 or 126.  The pid wait of
+  suite_guard.py remains only for the two jobs outside the
+  queue, the starting baseline and the starting database
+  refresh.  whole_suite.sh, sanitizer_tests.sh,
+  fast_tests.sh, coverage_tests.sh and runtime_snapshot.sh
+  take the queue themselves through build_queue_take.sh,
+  which skips the queue only when this checkout's queue is
+  already held; the starting baseline runs outside it as
+  whole_suite.sh --no-build-queue. The queue is always taken
+  before the whole-suite lock. Tests are in
+  test_build_queue.py and the scripts' own test files. The
+  lane instructions in lane_clone.py, the agent definitions,
+  the skill and the nightly prompt describe the start and
+  wait pair. bugs.md records that the queue is not fair and
+  that a whole suite holds it while waiting for the
+  whole-suite lock.
+
+The closing reserve grows from 75 to 120 minutes
+(NIGHTLY_CLOSING_RESERVE 7200): for the midnight start the
+closing checks now start by 05:15, and by 06:15 for a start
+after 01:00. The clean stop and the hard limit do not move.
+The owner confirmed the 120 minutes. test_nightly_start.py
+checks the new times and the new prompt sentences.
+
+VM2 is permanently assigned to the migration for hands-on QA
+(the owner, 2026-12-10), replacing vm1 in lifecycle.md,
+workflow.md, orchestration.md, stored-state.md and the
+skill; docs/vm-qa.md and qa.sh name it as the one exception
+to asking which VM to use. The orchestrator uses it only
+when there is genuine concern that the tests do not cover a
+change the user can see; units with First Responder actions
+or many outlets are where such a concern is most likely, not
+cases that require it (hidden-callers.md, lifecycle.md,
+README.md). The night reaches VM2 only through
+tools/vm/qa.sh --host vm2, which, with tools/run_tests_vm.sh
+(called by its build command), now uses VM2's own key,
+~/.ssh/iterm2_vm2_qa, with no passphrase and authorized on
+VM2 only (tools/vm/vm2_key.sh); other hosts, and VM2 without
+the key, are reached exactly as before. ssh and scp stay
+denied as commands, now also by an absolute path, the night
+still has no ssh agent, any command naming the key file is
+denied, and the Read tool may not read ~/.ssh; the night
+prompt allows VM2 only through qa.sh, only on genuine
+concern, and no other host, and says never to read, print,
+copy or move the key or pass it to a command, and to record
+in the report, not work around, a qa.sh that cannot reach
+VM2. The owner answered the proposal: Sure, you can do that.
+A night that finds VM2 not running says in its report that
+the change wanted a hands-on check and why, and goes on,
+parking the unit only for a serious concern. The night's
+report says for each such change whether it was checked by
+hand.
+
+2026-12-10: Stop nil from crossing two nonnull claims around
+stand-in status bars
+
+A status bar view controller had no visible components array
+until its first layout pass, so -visibleComponents returned
+nil while its header promises an array. Showing a filter
+asks for the visible components right after the stand-in
+takes the live session's status bar, which may not have been
+laid out yet. The controller now starts with an empty array.
+Every caller already treated nil as no components, so
+nothing a user sees changes.
+
+GlobalSearchHiddenPeersTests made stand-in pairs with no
+views, which the app never does: each path that sets a live
+session (a filter, Instant Replay, a screenshot, restoring
+an arrangement) gives both sessions views, because the
+stand-in takes the status bar and find driver from the live
+session's view. The fixture now gives them views.
+
+2026-12-10: Center the unsaved settings indicator on the
+traffic lights in the new Settings window
+
+The toolbar makes the title bar taller than the classic
+window's, so the indicator's fixed top margin left it about
+10 points too high. It now centers itself on the close
+button whenever it lays out.
+
+2026-12-10: Show the unsaved settings indicator in the new
+Settings window
+
+The classic window shows a red ! in its title bar when
+settings loaded from a custom folder or URL have changes
+that aren't saved there, with a menu to save them. The new
+window didn't. It now has the same indicator, in Settings
+but not Edit Session, as in the classic window.
+
+2026-12-10: Remove the background folder when the one chosen
+has no images
+
+The warning says no background image will be shown, and the
+classic window removes the folder, but the new one kept the
+previous folder.
+
+2026-12-10: Complete variables in the log filename, as the
+classic window does
+
+The classic field completes the variables a session has when
+its log starts; the new one completed nothing.
+
+2026-12-10: Show a new profile's name after adding it, as
+the classic window does
+
+The add button left whatever page was showing, so a new
+profile named New Profile had to be renamed by finding its
+name field. It now shows Profiles  General with the name
+field focused.
+
+2026-12-10: Follow the advanced setting that allows AI while
+Settings is open
+
+Turning off Allow the use of large language model APIs? in
+Advanced left General  AI saying the plugin worked, with
+Enable generative AI features still clickable, until
+Settings was reopened. The state that enables the checkbox
+now changes with advanced settings, and the plugin is
+checked again when whether AI is allowed changes while a
+page shows its status.
+
+2026-12-10: Fix three things QA found in the indicator and
+preview changes
+
+The leader's indicator appeared only after leaving the page
+and coming back: the leader isn't a setting, so its row now
+says it reads the leader's change notification. Tags showed
+the indicator on every profile, because profiles store no
+tags as an empty list and the default is a placeholder; no
+tags is now the default. Scale to Fill's preview covered the
+well's bezel; it now fills the area inside it.
+
+2026-12-10: Make the Settings window a panel, as the classic
+one is
+
+The classic window is an NSPanel, so Escape closes it, it
+leaves the terminal window main, and the hotkey window
+doesn't hide when it becomes key. It also comes to the
+active Space. The new window was a plain NSWindow with none
+of that. It's now a panel that doesn't hide when iTerm2 is
+inactive (as the classic one, from a nib's window, doesn't),
+moves to the active Space, and tells the hotkey controller
+not to hide the hotkey window.
+
+2026-12-10: Fill the background preview in Scale to Fill
+
+The preview cropped the image to the classic window's 192120
+well and showed it unscaled, so in the new window's wider
+well it sat small in the middle. It now crops to the well's
+own size, and again when the well is resized.
+
+2026-12-10: Place the non-default indicator beside every
+control, and show it for synthetic ones
+
+The new window used the classic window's indicator, which
+puts itself inside the control at an offset tuned for each
+classic control class. The new window's controls are other
+classes, so the bar overlapped checkboxes, sliders and
+segmented controls. The renderer now places its own bar a
+fixed distance before the control's alignment rect, matching
+its height.
+
+Synthetic controls (Profile Type, Use background image and
+others) always counted as default. They now show the
+indicator when they show something other than they would
+with every setting they read at its default. The profile
+icon shows it when it isn't the default kind, and the leader
+when one is set, as the classic window does.
+
+2026-12-10: Name the settings suite in the Settings window's
+title
+
+The classic window's title is Settings: <suite> when iTerm2
+runs with a settings suite other than the standard one (as
+with -suite); the new window's always said Settings. Edit
+Session's title is unchanged, as in the classic window.
+
+2026-12-10: Hide AI features when generative AI is
+disallowed
+
+When the advanced setting "Allow the use of large language
+model APIs?" is No, keep AI out of sight instead of showing
+it dimmed or failing when it is used. Issue 13278.
+
+- Hide the AI menu items, the Codecierge tool, the browser
+toolbar's Ask
+  AI item, the composer's AI controls and AI tips.
+- Don't offer to set up Claude Code. Offers that are showing
+or queued
+  when the setting changes are withdrawn without counting as
+  an answer.
+- Close the AI chat window, hide inline chats, and cancel
+their file
+  panels and API key sheets. Chats are kept, and an inline
+  chat that was showing returns, without taking focus, if AI
+  is allowed again.
+- iTerm2 Buddy doesn't need AI, so it stays available. Its
+setup skips
+  the AI screens and the pairing window doesn't mention AI.
+
+Changes to the setting take effect right away. Also let a
+visible toolbelt be hidden when it has no tools to show, and
+return focus to the terminal when a right gutter panel that
+had it goes away.
+
+2026-12-10: Make underlines look the same in the GPU and
+legacy renderers
+
+iTerm2 briefly falls back to the legacy renderer when, for
+example, the cursor color changes, so differences between
+the renderers' underlines showed up as flicker. Issue 13281.
+
+Legacy renderer: - Draw curly, dotted and dashed underlines
+on whole pixels, with the same
+  pattern as the GPU renderer.
+- Make the gaps around descenders match the GPU renderer's.
+The new
+  UnderlineMask takes the maximum coverage of the nearby
+  text instead of accumulating several unantialiased copies
+  of it.
+- Keep the lower line of a thick double underline within a
+pixel of the
+  bottom of the cell.
+
+GPU renderer: - Put double underlines on whole pixels. They
+were blurry unless the line
+  was an odd number of pixels thick.
+- Put curly underlines on whole pixels on non-Retina
+displays.
+
+Both: make underlines and strikethroughs at least one pixel
+thick. On a non-Retina display with a small font, the GPU
+renderer drew them dimly and the legacy renderer's double
+underline had no gap between its lines.
+
+This does not change when iTerm2 switches renderers.
+
+2026-12-10: Annotate iTermShortcut.h for nullability
+
+Replace or delete each null_unspecified in iTermShortcut.h
+with a claim. The rules (O1, O5, I1 and the outward default)
+are those of nullability.md section 5. The interface
+snapshot changes exactly at these positions.
+
+Claims:
+
+characters                         nullable  O-default/I1
+written from profile and dictionary lookups and from
+NSEvent.characters; every reader, in this class and in
+iTermHotkeyPreferencesModel,
+iTermHotkeyPreferencesWindowController and
+iTermCarbonHotKeyController, only messages it, uses ?: @"",
+or passes it to a nullable parameter
+charactersIgnoringModifiers        nullable  O-default/I1
+same writers and readers as characters keystroke
+nullable  O-default     its value comes from
+iTermKeystroke's initializer, whose nonnull is an older,
+unproven annotation in iTermKeystroke.h stringValue
+nullable  O-default     -[iTermKeystrokeFormatter
+stringForKeystroke:] is declared nonnull only by an older,
+unproven annotation, and it returns a mutableCopy, which the
+runtime header does not annotate descriptor
+nullable  O-default     returns nil when
+charactersIgnoringModifiers is empty dictionaryValue
+nonnull   O1            dictionary literal whose values are
+boxed integers or x ?: @"" +shortcutWithDictionary: return
+nullable  O-default     returns nil for a nil or empty
+dictionary +shortcutWithDictionary: arg       nullable  I1
+tested for nil first; nil returns nil +shortcutsForProfile:
+return       nullable  O-default     returns -[NSArray
+filteredArrayUsingBlock:], declared in the unannotated
+NSArray+iTerm.h +shortcutsForProfile: profile      nullable
+I1            passed only to iTermProfilePreferences methods
+whose profile is nullable, and messaged with objectForKey:;
+nil gives an empty array +shortcutWithEvent:leaderAllowed:
+return nonnull O1        result of the nonnull initializer;
+iTermShortcut has no subclasses
++shortcutWithEvent:leaderAllowed: event  nullable I1
+only messaged; nil gives a shortcut with keyCode 0,
+hasKeyCode YES, modifiers 0 and nil characters, which is not
+assigned +shortcutWithEvent: return, event  as
++shortcutWithEvent:leaderAllowed:, which it calls
++shortStringForDictionary: return  nonnull   O1
++[NSString stringWithFormat:] +shortStringForDictionary:
+dict    nullable  I1            only subscripted and
+messaged; nil gives "(null)" fields
++dictionaryForShortString: return  nullable  O-default
+returns nil with fewer than four fields
++dictionaryForShortString: string  nullable  I1
+only messaged; nil gives one empty field and so a nil result
+-initWithKeyCode:... return        nonnull   O5
+no return nil; super is -[NSObject init]
+-initWithKeyCode:... characters    nullable  I1
+copied into the nullable property -initWithKeyCode:...
+charactersIgnoringModifiers nullable I1 same -setFromEvent:
+event               nullable  I1            only messaged;
+nil resets keyCode and modifiers to 0 and both character
+strings to nil, which iTermAdditionalHotKeyTableCellView
+relies on to clear a row's shortcut -eventIsShortcutPress:
+event       nullable  I1            only messaged; nil
+returns NO -isEqualToShortcut: object         nullable  I1
+only messaged; nil returns NO
+
+Every Swift use of a result that became optional already
+treated it as optional (optional chaining, guard let,
+flatMap, XCTUnwrap, or a pass to an optional parameter), so
+none changes meaning. The initializer is now nonnull, so
+three tests drop the guard let or XCTUnwrap around it. No
+behavior change.
+
+Swift-Port: iTermShortcut kind=annotate
+
+2026-12-10: Mark every pointer in iTermShortcut.h as
+null_unspecified
+
+iTermShortcut.h had no nullability annotations. Wrap it in
+NS_ASSUME_NONNULL and mark all 24 pointer positions (6
+properties, 7 results and 11 parameters) explicitly
+null_unspecified, so that the header claims nothing new and
+every later nonnull claim is a visible deletion. Swift sees
+exactly what it saw before: the interface snapshot of this
+tree is identical to the one before it.
+
+Swift-Port: iTermShortcut kind=annotate
+
+2026-12-10: Record the night of 2026-12-10: a question, bug
+files and tool notes
+
+- owner-queue.md Q38: is code that runs once per screen
+refresh, or once
+  per changed line of one, a hot path? iTermRawKeyMapper is
+  parked on it in claims.md, and iTermMutableOrderedSet is
+  listed in hot-paths.md.
+- Read the retrospective log bug file's sites in
+sources/Settings again:
+  one had moved, in
+  ProfilesGeneralPreferencesViewController.m.
+- bugs.md: the classifier misses a class's instance variable
+used by a
+  category, and checks only the first class of a file with
+  several; compare_runtime_snapshots.sh fails on the
+  attribute order of a property moved to a Swift extension,
+  and cannot accept removed private helpers; the stale
+  precompiled header came back after an x86_64 build in the
+  same lane.
+
+2026-12-10: Use checked conversions in
+iTermImageComparison's tests
+
+The closing type-aware lint reported four integer
+initializers on values that are not literals and one array
+passed as a pointer without a marker. The conversions now
+use numericCast, which still traps when a value does not
+fit, or are not needed; the pointer, which getPixel
+requires, is marked. The expected values are unchanged.
+
+Swift-Port: iTermImageComparison kind=port
+
+2026-12-10: Bind Objective-C results in
+iTermAdditionalHotKeyObjectValue's tests
+
+The closing type-aware lint reported two values from
+Objective-C that the tests unwrapped implicitly. The
+shortcut is now bound with a guard, and the factory message
+is sent through an optional call. What the tests check is
+unchanged.
+
+Swift-Port: iTermAdditionalHotKeyObjectValue kind=port
+
+2026-12-10: Port iTermAdditionalHotKeyObjectValue to Swift
+
+One row of the additional hotkeys table in a hotkey window's
+settings: its shortcut, the descriptors other profiles use,
+and whether the shortcut is among them. Not ARC, so it moves
+to iTerm2SharedARC first; its -dealloc only released the two
+properties. The header made no nullability claims: the
+parameters and properties are optional, as nil was
+tolerated, and the factory's result is nonnull. The array
+stays an NSArray because a Swift array property would copy
+where this one retains; its element type is no longer
+declared, and no Objective-C reads it. Two importers take
+the generated header instead of the deleted one.
+
+Path: light. MANUAL 5c: every caller (the table's data
+source, the cell view and its key events) is on the main
+thread.
+
+Tests: 15, passing against the Objective-C and unchanged
+after the port; all 15 failed under 17 small changes to the
+class.  Snapshot: fails only on the removed -dealloc. CHECK
+AGAINST THE SOURCE: nothing observes or swizzles the class
+or names its ivars, and -init is inherited from NSObject.
+No thread assertion: the class depends on no thread.
+
+Also files a bug that the review found in the window
+controller, which this change does not touch: an additional
+hotkey recorded with a dead key is dropped when the sheet
+closes (docs/swift-migration/bugs/).
+
+Swift-Port: iTermAdditionalHotKeyObjectValue kind=port
+
+2026-12-10: Port iTermImageComparison to Swift
+
+The comparison of two renderings by brightness behind
+-compare-rendering, and the diff image it saves. The result
+struct moves to Swift with the class, since no Objective-C
+uses either, and diffImageWriteFailed becomes a Bool, so the
+one caller, iTermRenderingComparer, drops its .boolValue.  A
+Swift struct cannot be returned to Objective-C, so the
+method is no longer visible there; nothing in Objective-C or
+by name called it.
+
+Path: light (not trivial: T1, T6, T8); 77 body lines. MANUAL
+5c: the one caller runs on the main thread at launch. MANUAL
+7: the only thing stored is the PNG, the tool's output,
+which the app never reads back.
+
+Behavior differences, none reachable in the app: - The pixel
+bytes are read through arrays, so a length that is not a
+  multiple of 4 would trap where the Objective-C read past
+  the end. It takes an image of fractional width.
+- Two images without pixel data would have been 100%
+different and are
+  now equal. -rawPixelsInRGBColorSpace never returns nil.
+- On Intel the last digits of variance, which nothing reads,
+may differ.
+  clang fused its multiplications and additions on Apple
+  silicon only; the Swift fuses them everywhere.
+
+Tests: 8 new and 3 existing, passing against the Objective-C
+and after the port, when the new ones drop .boolValue as the
+caller does. Each new test failed under at least one of 14
+one-line changes to the Objective-C; one change, to how the
+variance's sum rounds, survived.  20,000 random inputs gave
+bit-identical results from both versions.  Snapshot: the
+comparison fails only for the method removed from the
+Objective-C runtime. CHECK AGAINST THE SOURCE: nothing
+observes or swizzles the class; -init is inherited from
+NSObject.  No thread assertion: no state.
+
+Swift-Port: iTermImageComparison kind=port
+
+2026-12-10: Port iTermStatusBarBaseLayoutAlgorithm to Swift
+
+The base of the two status bar layouts: it removes the
+lowest priority components until the rest fit and grows them
+in rounds. The four methods its subclasses override were
+declared only in its .m; they are now @objc methods and the
+subclasses say override. statusBarWidth is a stored let, and
+the bridging header loses the old header. An -init sent by
+name is still NSObject's.
+
+Path: light. MANUAL 5c: the one caller is viewWillLayout, on
+the main thread.
+
+Differences: a width setting that is neither a number nor a
+string, possible only in an edited file, raised here and is
+now ignored by this class (a string is still read, and other
+readers of the setting still raise). A NaN priority, also
+possible only there, may sort differently.  With nothing
+left to remove, the loop ends at once instead of after an
+empty round.
+
+Tests: 28 new (one in Objective-C, for the copy of the
+mutable array the status bar passes) and 47 existing,
+passing against the Objective-C and unchanged after the
+port. All 28, and the two width tests, failed under
+deliberate changes to the class. The width property test no
+longer names the Objective-C ivar; it checks for a missing
+setter.  Sanitizers: the same 75 tests pass under
+nullability and integer.  Snapshot: the comparison exits 1
+only for four removed private helpers, now private in Swift;
+nothing names their selectors. Nothing observes or swizzles
+the class or reaches its ivars by name, and its initializer
+is its own, not a stub.  No thread assertion: a local of the
+main-thread status bar layout.
+
+Swift-Port: iTermStatusBarBaseLayoutAlgorithm kind=port
+
+2026-12-10: Port iTermFontPanel to Swift
+
+iTermFontPanel is the NSFontPanel subclass that offers only
+the typeface, size and collection.
+iTermApplicationDelegate.m registers it once, in
+-applicationDidFinishLaunching:, through +makeDefault.
+
+iTermFontPanel.h stays and now holds only
+kValidModesForFontPanel, which PseudoTerminal.m and
+iTermStatusBarSetupViewController.m also return.  Swift
+cannot import the macro, so it became a typed constant of
+the same value, and the header is in the bridging header.
+That leaves one definition, as interop.md says for a
+constant both languages need. The two files under
+sources/Settings/ that import the header are unchanged.
+
+Path: light (not trivial: T8); 6 body lines. MANUALs 5c and
+6 are settled in the dossier: the one caller runs once, on
+the main thread.
+
+Project file: the .m was compiled without ARC in
+iTerm2Shared, so pbxproj_swap.py moved it to iTerm2SharedARC
+and then replaced it with the Swift file. Nothing in it
+depended on manual reference counting.
+
+Tests: iTermFontPanelTests (6), passing against the
+Objective-C and then, unchanged, against the Swift. Each was
+seen failing for a wrong result of the code it covers, in
+two runs with the Objective-C broken: +makeDefault
+registering NSFontPanel, the panel's modes and its
+NSFontChanging conformance; then +makeDefault registering
+self and the macro's value.
+
+Snapshot: compare_runtime_snapshots.sh passes. CHECK AGAINST
+THE SOURCE: nothing observes or swizzles the class, and
+-initWithContentRect:styleMask:backing:defer: is inherited,
+not a trapping stub, because the class declares no
+initializer and no stored property; the tests and
+NSFontManager make panels with it.
+
+Bridging: no parameter or result changes meaning. A plain
+NSFontPanel does not respond to -validModesForFontPanel:, so
+the method is the optional NSFontChanging requirement, not
+an override.
+
+Thread assertion: +makeDefault has one caller, on the main
+thread, and changes NSFontManager's process-wide state.
+-validModesForFontPanel: is called by AppKit and has none.
+
+Swift-Port: iTermFontPanel kind=port
+
+2026-12-10: Port iTermRemoteGitStateObserver and
+iTermGitState(MainApp) to Swift
+
+iTermGitState+MainApp.m held the observer that runs a block
+when a remote host's git user variables change, the
+iTermGitState category that builds a state from them
+(-initWithScope:, -age), and a file-private NSString
+category (-gitDirtyBoolValue). All three are now in
+iTermGitState+MainApp.swift with the same selectors.
+iTermGitState stays in Objective-C.
+
+Path: light (not trivial: T2); 85 lines. MANUAL 5c: every
+caller, including those of -initWithScope: and -age, is on
+the main thread.
+
+Swift signatures: both initializers take an optional scope
+although the header said nonnull, because the status bar's
+setup window makes the git component with no scope and that
+nil reaches both. The block is optional too, since a nil one
+was tolerated. The observer's -init and +new, which the
+header made unavailable, now trap; nothing calls them.
+
+Behavior differences, only for variables holding something
+other than the strings it2git sets, which the Python API and
+the it2 command can do: - user.gitDirty that is not a
+string: the Objective-C raised an
+  unrecognized selector exception; the state is now not
+  dirty.
+- A count that is an array or a dictionary: raised; now 0.
+Numbers are
+  still read as counts.
+- user.gitBranch, user.gitPushCount and user.gitPullCount
+that are not
+  strings: stored as they were, and the label or the menu
+  raised when it used one as a string; now nil. In the
+  label, a numeric push or pull count of 0 or less showed
+  nothing before and shows nothing now; opening the menu
+  with such a push count raised and now works.
+An exception must not unwind through Swift frames, so it is
+not reproduced.
+
+Importers: iTermGitPollWorker.m imports the generated header
+for -age; iTermStatusBarGitComponent.m and the bridging
+header import iTermGitState.h instead; iTermGitStringMaker.m
+drops the import.  RemoteGitStateParityTests.m declares
+-initWithScope: itself; its tests are unchanged.
+
+Tests: 19 new. 18 passed against the Objective-C and pass
+against the Swift (10 in iTermGitStateFromScopeTests, 3 in
+iTermRemoteGitStateObserverTests, 5 in
+iTermRemoteGitStateObserverObjCTests); one test's fixture
+string was built another way after the port, to satisfy the
+lints. All 18 were seen failing under 18 one-line mutations
+in three runs. The 19th pins the differences above and fails
+against the Objective-C with the exception.
+
+Thread assertions: both initializers assert the main thread,
+because the variables they read and link to are
+unsynchronized. -age has none.
+
+Snapshot: the comparison exits 1 for one reason, the order
+of the attributes of two category properties (age and
+gitDirtyBoolValue: R,N became N,R), with every decoded
+attribute the same (bugs.md). CHECK AGAINST THE SOURCE:
+nothing observes or swizzles the observer; nothing reaches
+_refs by name; -init is the trapping stub and
+-initWithScope:block: is declared by the class.
+
+Swift-Port: iTermRemoteGitStateObserver kind=port
+
+2026-12-10: Search every workgroup peer in Global Search,
+and reveal hidden ones
+
+Only the selected member of a peer group is in a tab, so
+Global Search never saw the others. It now gets its sessions
+from the peer ports as well, looking beneath a filter,
+Instant Replay, zoom or screenshot for the session it stands
+in for.
+
+Switching peers was refused while one of those overlays was
+showing.  Now the overlays on the pane end first, outermost
+first, and then the switch happens. Revealing a session
+selects its tab before ending a replay so the window gets
+its frame back, ending an overlay in a background tab no
+longer takes focus from a text field, and ending a
+screenshot closes its panel without re-entering the swap.
+
+Automatic switches (auto-request review and auto-send
+clippings) leave the pane alone while an overlay is showing,
+deciding before the port changes its active peer. The review
+still starts and the clippings are still sent.
+
+Revealing a tmux peer from Global Search drops its saved
+filter only if the pane switch actually happens.
+
+Test: WorkgroupPeerSwapStandInTests,
+GlobalSearchHiddenPeersTests and
+TmuxWorkgroupGlobalSearchFilterTests.
+
+2026-12-10: Declare that a physical-key match may be looked
+for in no key mappings
+
+keystrokeWouldMatchOnlyByPhysicalKey:keyMappings: takes
+nullable key mappings (a session with none of its own
+searches only the global ones) and passes them to
+hasPhysicalKeyMatchInDictionary:, which treats nil as no
+match but declared its dictionary nonnull. The nullability
+sanitizer reported it when a key-down event reached the
+physical-key suggestion with no profile mappings.
+
+2026-12-10: Don't leave the fn row's title bold after
+leaving iTerm2
+
+The fn row asked iTermApplication whether fn was pressed,
+which only learns of fn from its own flags-changed events.
+After fn was released in another app, the title stayed bold
+on resign, on returning, and through other keys' events
+until fn was pressed again.
+
+The fn row now follows only fn's own flags-changed events,
+as iTermApplication does, and every modifier row's title is
+set regular directly when iTerm2 resigns active. On becoming
+active, the Control and Command rows show the keys held
+then; the fn row stays regular until fn's next event.
+
 2026-12-09: Update the quit prompt footer test for the new
 Settings path wording
 
