@@ -1,3 +1,1405 @@
+2026-12-11: Keep the Unix-domain socket path as Swift bytes,
+not a C string
+
+The owner asked for this class to be made safer, away from
+stored C pointers and the C library, although Objective-C
+still refers to the type.
+
+iTermSocketUnixDomainAddress now holds its path as a byte
+array, read from the incoming sockaddr once, and compares,
+describes and copies from that array. The NSData holding a
+sockaddr_un stays only because the sockaddr property hands
+its address to bind() and must stay put.
+
+- isEqualToSockAddr: compares bytes in Swift instead of with
+strncmp.
+  It reads the other address one byte at a time and stops at
+  the first byte that differs, which includes the other
+  path's NUL, so, like strncmp, it never reads past that NUL
+  or past sun_path.
+- The sockaddr_un is laid out in a byte array at its fields'
+offsets,
+  with no pointer into the sun_path tuple.
+- -copyWithZone: copies the byte array instead of going back
+through
+  the pointer initializer.
+- The only unsafe code left is where Objective-C hands over
+or takes
+  a pointer: the sockaddr initializer, the sockaddr property
+  and the argument of isEqualToSockAddr:.
+
+Behavior change: -description decodes the path as UTF-8,
+showing each byte that is not valid UTF-8 as U+FFFD. It used
+%s, which decodes in the system's default C string encoding
+(MacRoman here), so a path such as /tmp/ printed as /tmp/.
+Nothing in sources/ reads or logs the description; only the
+debugger and tests show it. The owner chose UTF-8 over
+keeping the old decoding, knowing that the test that pinned
+it is replaced; two tests now pin the new decoding.
+
+Tests: 10 new in iTermSocketAddressTests, 8 of them passing
+before
+  and after the change, the 2 description tests failing
+  before and passing after. The new tests place the bytes
+  they pass in against an unreadable page, so reading one
+  byte too far crashes the test even without the address
+  sanitizer; a one-byte overread added to isEqualToSockAddr:
+  was seen crashing it.
+traps.md: the sockaddr getter entry now builds the bytes
+without a
+  pointer, and a new entry covers strncmp and %s on a C
+  string field.
+
+Swift-Port: iTermSocketUnixDomainAddress kind=improve
+
+2026-12-11: Batch gate, hourly agent checks, usage fix, safe
+Swift rule
+
+On the night of 2026-12-11 four authors worked in parallel,
+but their units landed 35 to 50 minutes apart because each
+got its own gate and the build queue runs one command at a
+time. Now, whenever more than one reviewed unit is waiting
+to be gated, up to four are gated together, in the order
+their reviews ended, with one build, one run of all their
+targeted tests and, if any needs it, one whole suite. Each
+unit then lands as its own commit with its own message and
+trailer. A unit that is the only one waiting is still gated
+at once.
+
+The procedure is a new tool,
+tools/swift_migration/batch_gate.py, with tests in scratch
+repositories. It records each collected unit's own patch and
+what its commit leaves out (a light path's dossier), builds
+each unit's step from that patch in a temporary index,
+making each project-file swap again with pbxproj_swap.py
+--project, records the gate's verdict for exactly the gated
+tree, commits each unit from its own tree only when HEAD is
+the commit it was gated to land on, brings the
+orchestrator's index back in line without discarding a hand
+merge, puts a rebased unit back in place, and tells whether
+a rebase was mechanical. Three review rounds of hand-run git
+commands each found a gap; the tool has to decide every case
+and its tests cover them.
+
+Every unit lands through the tool, a lone unit as a batch of
+one, so that no record outlives its unit. Each command first
+compares the recorded units with HEAD and the index, so a
+unit the clean stop took out, or one taken out by hand, is
+marked absent instead of blocking the others, and a unit
+only partly in the index is marked partial and blocks writes
+until it is dropped or put back whole. A landing stopped
+part way, for example by the pre-commit hook refusing a
+unit's content, resumes once the cause is removed or is
+ended with the new abandon command, keeping the units
+already landed. The tool never overwrites a working-tree
+change the index does not hold, and it refuses
+pbxproj_swap.py arguments that do not make the author's
+change.
+
+A unit left out for a conflict is rebased by its author on
+the new master and needs only the gate when the change is
+mechanical. A failure lands nothing: units it names go back
+to their authors and the rest are gated again; otherwise the
+units are gated one at a time. The trees between a batch's
+commits are not gated, which the rule accepts and explains.
+
+The orchestrator also checks every running author and
+reviewer at least once an hour for real progress (lane
+files, processes, build queue jobs), nudges one that shows
+none and replaces one that still does not respond. By day a
+recurring scheduled check keeps the hour. At night, where
+CronCreate and ScheduleWakeup are denied, it checks when its
+waits return and keeps one Monitor armed while agents run;
+whether a monitor's expiry wakes an idle night session is
+not yet proven, so the night's report says whether it did.
+
+Both are the owner's decisions of 2026-12-11, recorded in
+decisions.md and stated in orchestration.md, workflow.md,
+README.md, lifecycle.md, the skill, the author's agent
+definition (its hand-back names the exact pbxproj_swap.py
+command) and the nightly prompt, with tests for the new
+prompt sentences.
+
+Also in this commit, the usage check. Since the morning of
+2026-12-11 `claude /usage` prints the all models line with a
+new part, as in "80% used  day 6 of 7  resets Dec 12 at
+12pm". usage_check.py wanted the reset right after "used",
+reported no reset time and exited 2, which stopped that
+night and would stop every night from starting.  RESETS_RE
+now skips an optional "  day N of 7" part, with N from 1 to
+7 and nothing looser. The day number is not used: the
+ceiling still comes from counting local midnights since the
+reset. Tests: the verbatim output of that day as a fixture,
+days 1, 6 and 7, odd spacing, eight shapes that must stay
+unknown, and a nightly_start case.
+
+bugs.md marks the usage check, the four nullability reports
+and the lint findings of 2026-12-11 as fixed and records a
+defect of the concurrency lint. owner-queue.md drops the
+usage question, proposes the lint rule change and notes that
+the sign-in the nights use ends between 2026-12-14 and
+2026-12-17.
+
+Also in this commit, the rule for safe Swift at C
+boundaries, with a lint for C library calls.
+
+The owner read the port of iTermSocketUnixDomainAddress,
+which mirrored its C line for line, and asked for safer
+Swift: I'd like to get things into safer swift constructs
+when possible. Sometimes you have a C array - that's life
+with a Unix system - but we want to avoid holding on to
+those or using the C standard library when possible, because
+it is so fraught with peril.
+
+translation-rules.md section 9 states the rule. A pointer or
+C array is accepted only where something forces it: an
+unported Objective-C interface (a shim marker), a system API
+with no Swift equivalent (a new
+SWIFT-MIGRATION-UNSAFE(system) marker, which may be
+permanent and which the owner confirmed: Sure, that's fine),
+or a measured hot path (UNSAFE(hot), unchanged). At a
+boundary it is converted once to a Swift value and is not
+stored or returned unless an unported caller needs it.  The
+C library's string, memory and number-parsing functions are
+not used where Swift can do the job. A table says what each
+C function does and the Swift that reproduces it; every row
+was checked against the C in a compiled program, and the
+number parsers have no drop-in equivalent.  Where the safe
+form would change behavior, the author stops and reports.  A
+marker's reason names what forces it, and the reviewer
+blocks one that nothing forces. The example comes from the
+socket address class.
+
+objc-state.md section 1 says what a valid shim reason is.
+lifecycle.md, orchestration.md, both agent definitions and
+the skill have the author list each remaining unsafe
+construct and the reviewer check every one. decisions.md
+quotes the owner, and bugs.md points at what a survey of the
+ported Swift found: one source file, the socket address
+class.
+
+swift_lints.py gains c-library-call: a call of strlen,
+strncmp, memcpy, memmem, sscanf, snprintf, atoi and their
+relatives, and a "%s" or "%S" in a literal format string,
+interpolated or joined with "+", unless an unsafe marker on
+the line above exempts it. System calls are not reported.
+Both lints accept the new marker, and the c-library-call
+messages name all three markers. Tests cover each function,
+module qualification, members and declarations of the same
+name, the format forms, the markers and the --all-swift
+count. A test checks that both agent definitions state the
+rule.
+
+2026-12-11: Clear the lint findings on the ports of
+2026-12-11
+
+The lints of phase0.md section 6, run in the closing checks
+of 2026-12-11, reported findings in the ports of
+iTermGlobalSearchResult, iTermWindowHacks,
+iTermTabTitleFrameFingerprint and iTermSwipeTracker.  This
+clears all of them but five, below. Nothing changes what the
+app or a test does.
+
+- iTermGlobalSearchResult.swift: the bounded-by-guard
+comment on
+  endCoord.x + 1 took two lines, so it was not directly
+  above the operator. The explanation stays, and the marker
+  is on its own line directly above.
+- iTermGlobalSearchResultTests, AITabTitleGeneratorTests:
+the C string
+  passed to class_getProperty() and the cell array passed to
+  ScreenCharArray's initializer carry SWIFT-MIGRATION-SHIM
+  markers.
+- AITabTitleGeneratorTests, iTermSwipeTrackerTests: integer
+  conversions of non-literals use numericCast, which traps
+  on overflow as the initializers did; a widening one is
+  exact either way.
+- iTermSwipeTrackerTests: the Unmanaged autorelease and the
+two
+  unsafeBitCasts of an original IMP carry SHIM markers, and
+  the five replacement blocks capture the test environment
+  weakly instead of unowned. restore() reinstalls the
+  originals before the environment is freed, so the
+  fallbacks (the real implementation, or no event) never
+  run.
+- iTermWindowHacksTests: CFRunLoopMode.defaultMode, an
+implicitly
+  unwrapped constant from Core Foundation, is bound with
+  XCTUnwrap before use, and the key-value lookup on the
+  class object is called with optional chaining, so a
+  missing method fails XCTUnwrap instead of trapping.
+
+Not cleared: five stage-one-concurrency findings in
+iTermGlobalSearchResultTests (@MainActor on two test methods
+and a helper, @MainActor in an override's parameter type,
+and one MainActor.assumeIsolated). The test drives
+iTermBrowserFindResult and iTermBrowserViewController, which
+are @MainActor in code that is not a port, and overrides a
+method whose completion type is @MainActor.  Without them
+the test target does not compile ("call to main
+actor-isolated initializer ... in a synchronous nonisolated
+context").  The lint has no exemption for test code or for
+an override's signature, as the unsafe pointer lint has;
+bugs.md records it as a lint defect.
+
+After this change, swift_lints.py --staged reports only
+those five stage-one-concurrency findings, and
+swift_ast_lints.py --staged is clean.
+
+Swift-Port: lint-findings-2026-12-11 kind=fix
+
+2026-12-11: Stop passing nil to three nonnull parameters
+found by the closing checks
+
+The combined run of the closing checks of 2026-12-11 failed
+its nullability verdict on four reports at three places. In
+each, nil reaches a parameter that Foundation declares
+nonnull, in code older than that night, and a test added
+that night is the first to reach it.  Each place now checks
+for nil first and gives the result it gave before. No
+behavior changes in the app.
+
+- -[iTermHotKeyController
+descriptorsForProfileHotKeysExcept:] sent
+  -isEqualToString: the excluded profile's GUID, which is
+  nil when the global Keys settings page asks with no
+  profile. The GUID is now read once, and a nil GUID
+  excludes no profile, as the nil argument did.  Reached by
+  HotKeysInUseByProfilesTests.
+- -[iTermHotkeyPreferencesWindowController
+updateViewsEnabled] sent
+  -containsObject: the descriptor of the main hotkey, nil
+  when none is assigned, and of the modifier activation, nil
+  when it is off. A nil descriptor is now treated as in no
+  list, so the duplicate warning stays hidden, as before.
+  Reached by AdditionalHotkeyRecordingTests.
+- -[iTermKeyboardHandler dictionaryValue] called
+NSStringFromClass()
+  with the class of a key mapper the text view's handler has
+  not been given, which happens when a test installs its own
+  text view. The mapper name is still the empty string then:
+  PTYSession only compares the dictionary with the last one
+  to decide whether to recompute its terminal values, so
+  omitting the key would report a change that did not
+  happen. Reached by iTermGlobalSearchResultTests.
+
+The descriptorsForProfileHotKeysExcept: parameter keeps its
+declaration.  iTermHotKeyController.h has no nullability
+annotations, so the parameter already admits nil; marking it
+nullable would make the compiler require an annotation on
+every other pointer in the header, which is the header-wide
+annotate step of nullability.md section 3 and a claim no
+port needs yet.
+
+The existing tests above failed the closing checks' combined
+run and pass under the nullability sanitizer with this
+change (Verdict: PASS).
+
+Swift-Port: combined-run-nullability-reports-2026-12-11
+kind=fix
+
+2026-12-11: Record the night of 2026-12-11: closing checks,
+bugs and questions
+
+The closing checks on 6f905c277 found four nullability
+reports and lint findings that could not be fixed that
+night, because usage could not be read and no agent could be
+started. claims.md keeps the units pending and bugs.md says
+what is left to do.
+
+Also new: questions Q39 and Q40 and rule request R9 in
+owner-queue.md, a crash when removing a profile switching
+rule whose row is empty, and current line numbers in the
+entry about private text in the log.
+
+2026-12-11: Port iTermSwipeTracker to Swift
+
+Turns a horizontal scroll wheel gesture into a swipe between
+tabs: PTYMouseHandler and PTYTabView own one each and are
+its weak delegate, and PTYSession asks it whether swiping is
+enabled.
+
+Path: light (not trivial: T1, T2, T8); 174 body lines.
+MANUAL 6: it runs once per scroll wheel event, and at 60 Hz
+only during a swipe. MANUAL 3f: -update: is named only by
+the class's own timer. MANUALs 2, 3d, 3e and 4g: no file
+changed since the database was made names the class.
+
+What moved or was added outside the class: -
+iTermSwipeHandlerCancelSwipe is now defined in
+iTermSwipeState.m, which
+  observes it. Its declaration stays in iTermSwipeHandler.h.
+- SetPinnedDebugLogString in DebugLogging.h, a shim: Swift
+cannot call the
+  variadic SetPinnedDebugLogMessage.
+- Bridging header: iTermSwipeState+Private.h and
+iTermGCDTimer.h.
+
+-handleEvent: takes an optional event, because nil answered
+NO. The timer still holds the tracker weakly. The tracking
+loop still writes each event, or (null), to the system log
+with NSLog, as it has since 2022.
+
+The main-thread assertion in -handleEvent:: both callers are
+in -scrollWheel: paths, and the body takes events from
+NSApp, which only the main thread may do.
+
+Tests: 33, passing against the Objective-C and unchanged
+after the port.  Each failed under at least one of 35
+changes to the Objective-C; two more changes, which clang
+refused as unreachable code, were made to the Swift and
+failed too. Nothing tests the NSLog or the text of the debug
+logs, one of which loses a typo (diabled).  Snapshot: the
+comparison passes. CHECK AGAINST THE SOURCE: nothing
+observes or swizzles the class or names its instance
+variables; the delegate is weak; -init is inherited from
+NSObject.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port: iTermSwipeTracker kind=port
+
+2026-12-11: Restore the original screen when Find Globally
+closes
+
+With vim running, clicking a Find Globally result on the
+main screen, then one on the alternate screen, and closing
+the window left the session on the main screen, with vim
+still running.
+
+Revealing a result switches the session to the result's
+screen and records the one that was showing, so that closing
+the window can switch back. Every switch overwrote the
+record, so the second click recorded the main screen, which
+only the first click had put there.
+
+A switch back to the recorded screen now removes the record,
+since nothing is left to undo. Only keeping the first record
+would have fixed this case and broken another: if vim exits
+after the second click, closing the window would switch the
+shell to the alternate screen. After an odd number of clicks
+the record is what it was before.
+
+One unlikely case gets worse: if vim exits between the two
+clicks, closing the window now leaves the shell on the
+alternate screen. The recorded screen alone cannot tell that
+case from this bug. A related bug that was there before, and
+that only another mechanism can fix, is filed in
+docs/swift-migration/bugs/.
+
+Test: iTermGlobalSearchResultTests, four new tests. Two fail
+before the fix and pass after:
+testRestoreAfterRevealingResultsOnBothScreensShowsTheOriginalScreen
+and
+testRevealingResultsOnBothScreensOfOneSessionLeavesTheOtherToBeRestored.
+testRestoreKeepsTheMainScreenOfAProgramThatExitedAfterItsScreenWasShownAgain
+fails if only the first record is kept, and the fourth
+covers a user who switches back with the menu. The end of
+testRevealSwitchesToTheScreenThatHoldsTheResult expected the
+overwritten record; it now expects none, and it too fails
+before the fix.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port:
+2-wrong-behavior-find-globally-can-leave-a-full-screen-program-on-the-main-screen
+kind=fix
+
+2026-12-11: Recognize the Character Viewer in every language
+
+While the Character Viewer is open, a floating hotkey window
+moves below it and does not hide when it loses focus.
+iTermWindowHacks found the viewer's window by its owner's
+name, Emoji & Symbols, which macOS translates. In any other
+language the first check, a second after the viewer opened,
+concluded that the viewer had closed, and the hotkey window
+went back above it.
+
+Recognize the window by its owner's process instead: the
+process identifiers of the running applications whose bundle
+identifier is com.apple.CharacterPaletteIM, looked up once
+per check. The English name still matches too, because the
+bundle identifier was confirmed only on macOS 27.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port:
+2-wrong-behavior-a-floating-hotkey-window-covers-the-character-viewer-when-macos-is-not-in-english
+kind=fix
+
+2026-12-11: Port iTermTabTitleFrameFingerprint to Swift
+
+The histogram of background colors on the visible grid,
+which decides whether a full-screen program's AI-generated
+tab title is out of date.  Its users are all in Swift
+(PTYSession, AITabTitleGenerator and their tests) and do not
+change.
+
+Path: light (not trivial: T1, T4, T6); 92 body lines. MANUAL
+2, 3d, 3e, 3f, 4g: they ask about the files of the
+iTermWindowHacks port, which the code database had not read;
+none mentions the unit.
+
+Not a hot path, although it visits every cell:
+AITabTitleGenerator.shouldAttempt(forSessionID:) allows it
+at most once every five seconds per session, and PTYSession
+asks only when the session is idle and on the alternate
+screen.
+
+Time for a 300 by 100 grid, median of many repetitions: -
+Test host (Development, unoptimized, address sanitizer),
+over a real
+  VT100Screen: 0.70 ms in Objective-C, 8.5 ms in Swift.
+- The same two bodies alone, over a stand-in screen,
+unoptimized and
+  without the sanitizer: 0.6 ms in Objective-C, 2.0 to 2.3
+  ms in Swift.
+- The same, optimized: 0.52 ms in Objective-C, 0.23 to 0.36
+ms in Swift.  The slowdown is unoptimized Swift's and the
+sanitizer's. An index loop was slower still, and counting
+runs of equal cells helped only where neighbors are equal,
+and was still about twice the Objective-C, so the loop is
+the plain one.
+
+Counts are kept in a Swift dictionary, so the trick of
+storing each key plus one in a CFDictionary is gone, and the
+image bucket's key, which was chosen with that in mind, is
+now just a constant with the same value. The rows read are
+numberOfScrollbackLines..<numberOfLines, which is the same
+range: numberOfLines is the scrollback plus the height.
+
+No behavior difference. One comment said that the visible
+background of a reverse video cell is its foreground color.
+The terminal has already exchanged the two colors in such a
+cell, so the new comment says what is counted: the
+background color the program chose.
+
+The main-thread assertion: the one caller has just called
+shouldAttempt(forSessionID:), which requires the main queue,
+and the histogram reads the screen's main-thread state.
+
+Tests: 11 added to AITabTitleFrameFingerprintTests, passing
+against the Objective-C and the Swift; each failed under at
+least one of 6 sets of changes to the Objective-C. A comment
+and two failure messages of an existing test no longer
+mention the CFDictionary; its assertions are the same.
+Snapshot: the comparison passes. CHECK AGAINST THE SOURCE:
+nothing observes or swizzles the class; -init is inherited
+from NSObject.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port: iTermTabTitleFrameFingerprint kind=port
+
+2026-12-11: Port iTermGlobalSearchResult to Swift
+
+The rows of the Find Globally window: a match in a
+terminal's text or a porthole, a match in a fold, the group
+that holds a fold's matches, a match in a web page, and the
+protocol they adopt. The engine's and the cursor's headers
+forward declare the protocol now.
+
+Path: light (not trivial: T1, T2, T6, T8); 168 body lines.
+MANUAL 3e and 3f: no key, key path, selector string or xib
+reaches these classes; the "result" key the tool found is
+another object's. MANUAL 5c: the window controller, the
+engine's timer, the fold search's callbacks and the unfold
+completion are all on the main thread. MANUAL 7:
+-frameForCoord: only reads a preference.
+
+Behavior difference: revealing a result on the alternate
+screen whose session has closed raised, because the
+session's GUID, nil by then, was used as a dictionary key.
+An exception must not unwind through Swift frames, so it is
+not reproduced: nothing is revealed and the completion block
+gets an empty rectangle, as for a result on the main screen.
+
+Swift signatures: session, snippet, result, foldResult and
+findResult are optional. The header said nonnull for all but
+the weak session, but they are nil after -init. The group's
+initializer takes optionals too, since nil was tolerated.
+-[iTermGlobalSearchFoldGroup init], which the header made
+unavailable, now traps; nothing calls it. The protocol
+declares session and snippet without weak and copy, which a
+Swift protocol cannot say; the classes keep both. The
+group's results are a copy instead of the live array; its
+user reads it at once.
+
+The coordinate of an end that is no longer valid has the
+smallest y there is, so the row is computed with a wrapping
+subtraction, as in C (traps.md).
+
+Tests: 38. 37 passed against the Objective-C and, unchanged,
+after the port; two force unwraps were then removed, one
+from a helper and one from a test, and no expectation
+changed. 36 of them failed under 37 small changes to the
+Objective-C in five runs, and the 37th, that each class
+adopts the protocol, was not seen failing.  The 38th pins
+the difference above and was run only against the Swift.
+
+Snapshot: the comparison exits 1 only for six private
+helpers, now private in Swift; nothing names their
+selectors. CHECK AGAINST THE SOURCE: nothing observes or
+swizzles these classes or reaches their ivars by name, the
+session properties are weak, and -init is inherited from
+NSObject except in the group, where it is the trapping stub.
+
+Thread assertions: the two -revealWithState:completion:
+methods that drive the text view, which belongs to the main
+thread.
+
+Also files a bug in the code as ported: clicking a result on
+the main screen and then one on the alternate screen makes
+closing the window leave the session on the main screen
+(docs/swift-migration/bugs/).
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port: iTermGlobalSearchResult kind=port
+
+2026-12-11: Port iTermSocketUnixDomainAddress to Swift
+
+The Unix-domain member of the iTermSocketAddress class
+cluster. Its sockaddr_un lives in an immutable NSData, so
+the pointer handed to bind() stays in place for the object's
+life, as the ivar did.  iTermSocketAddress.m sees the
+initializers through the generated header.
+
+Differences, none reachable in the app: - A nil path crashed
+in strlen and now stops with it_fatalError. A path
+  with a lone surrogate crashed the same way and now gets
+  U+FFFD.
+- -copyWithZone: returned nil for a 103-byte path and
+crashed for one that
+  is not UTF-8. It now copies the bytes. Only an accepted
+  peer's address can hold either, and nothing copies those.
+- -init and +new, marked unavailable in the old header, now
+trap.
+
+Tests: 22 in iTermSocketAddressTests (15 new), passing
+against the
+  Objective-C and after the port, when only their integer
+  conversions were respelled and lint markers added; each
+  new one was seen failing under 18 one-line changes to the
+  class.
+Snapshot: identical in meaning.  No thread assertion:
+immutable, made on the main thread or the accept queue.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port: iTermSocketUnixDomainAddress kind=port
+
+2026-12-11: Port iTermWindowHacks to Swift
+
+The once-a-second check for the Character Viewer, which
+floating hotkey windows use to stay below it. Its one user
+is -[iTermApplication orderFrontCharacterPalette:].
+PseudoTerminal.m and iTermProfileHotKey.m imported the
+header without using it. The global C function
+WindowListApplierFunction, which nothing else used, is gone.
+
+Path: light (not trivial: T3, T4, T6, T8); 30 body lines.
+MANUAL 5b: the timer runs on the main run loop. MANUAL 6:
+the one call is in the menu action that opens the viewer.
+
+Behavior differences, none reachable in the app: -
+CGWindowListCopyWindowInfo returns NULL outside a window
+server session.
+  The Objective-C crashed; the Swift answers that the viewer
+  is not open.
+- A window list entry that is not a dictionary, or an owner
+name that is
+  not a string, raised; now the answer is that the viewer is
+  not open.
+- The window layer is compared without first narrowing it to
+32 bits.
+  CGWindow.h says it is a 32-bit integer.
+- A nil block stops the app at once instead of a second
+later. The header
+  made no nullability claim, so the parameter is optional.
+
++isCharacterPanelOpen is dynamic so that the tests can
+replace its answer.  It is now in the generated header;
+before, no header declared it.  The main-thread assertion:
+the one caller overrides an NSApplication action and calls
+super, which is AppKit, and the timer needs a running run
+loop.
+
+Tests: 11, passing against the Objective-C and the Swift.
+One helper changes with the port: it applied
+WindowListApplierFunction, found with dlsym, and now calls
+the Swift decision. Ten failed under 7 sets of changes to
+the Objective-C. testNoWindows could not, since the helper
+supplied the starting value there; it failed under a change
+to the Swift.  Snapshot: the comparison passes. CHECK
+AGAINST THE SOURCE: nothing observes or swizzles the class;
+-init is inherited from NSObject.
+
+Files a bug found on the way: the viewer is recognized by a
+name that macOS translates, so it is never found when macOS
+is not in English.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port: iTermWindowHacks kind=port
+
+2026-12-11: Warn when a hotkey is another profile's
+additional hotkey
+
+Settings warns when a hotkey you record already opens
+another profile's hotkey window, but only if it is that
+profile's main hotkey. If it was one of the additional
+hotkeys there was no warning, and the key then acted on both
+windows.
+
+-[iTermHotKeyController descriptorsForProfileHotKeysExcept:]
+makes the list that every such warning looks in, and it read
+only the main hotkey and the double-tapped modifier. It now
+lists what +[iTermShortcut shortcutsForProfile:] returns,
+which is also what is registered: the main and the
+additional hotkeys that are assigned. The warning for the
+app-wide hotkey in Settings > Keys uses the same list, so it
+is fixed too.
+
+This also removes a false warning. A profile opened only by
+double-tapping a modifier has a main key code of 0, which is
+the A key, so it was listed as using A with no modifiers.
+The check that should have covered this read the "Has
+Hotkey" boolean as a string, which is never nil, so it was
+always true; it is gone, because only profiles with that
+setting on have a hotkey in the controller.
+
+Test: HotKeysInUseByProfilesTests; four of its eight tests
+fail before the fix and all pass after. The other four cover
+what must stay as it was.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port:
+2-wrong-behavior-no-warning-when-another-profiles-additional-hotkey-is-reused
+kind=fix
+
+2026-12-11: Hide a hotkey window when a different double tap
+opens another
+
+Two hotkey windows that each opened only by double-tapping a
+modifier stayed on the screen together even when the
+modifiers were different.
+
+Windows opened by the same hotkey are meant to stay
+together, and -[iTermHotKeyController
+siblingWindowControllersOf:] finds them by comparing key
+combinations and double-tapped modifiers. A hotkey with no
+key combination has an empty list of them, and two empty
+lists are equal, so the modifiers never mattered. Empty
+lists no longer match.
+
+A window is now always in its own result. Before, that
+followed from its list being equal to itself. Clearing a
+profile's hotkey while its window exists leaves neither a
+key combination nor a double tap, and such a window must
+still hide when it loses the keyboard.
+
+Also files a question for the owner: windows that share only
+one of several hotkeys hide each other.
+
+Test: HotKeyWindowSiblingTests; three of its seven tests
+fail before the fix and all pass after. The other four cover
+what must stay as it was.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port:
+2-wrong-behavior-hotkey-windows-opened-by-different-double-taps-do-not-hide-each-other
+kind=fix
+
+2026-12-11: Keep showing an additional hotkey when recording
+is canceled
+
+In the Additional Hotkeys sheet, recording a common
+keystroke such as Option-T over an existing hotkey asks for
+confirmation. Choosing Cancel left the row saying Click to
+Set, although the old hotkey was still stored and still
+worked.
+
+The table cell gave the input view only the text of the
+hotkey. The input view saves its shortcut when recording
+starts and puts it back on Cancel, and that shortcut was
+nil. The cell now gives it the shortcut.
+
+The input view and the row now share one iTermShortcut until
+a key is accepted. When one is, the input view switches to a
+new object before the cell changes the shared one, so Cancel
+puts back the old hotkey. If the row is cleared while it is
+recording, the shared object is emptied, and Cancel
+correctly leaves the row empty.
+
+Also files the same bug in the hotkey fields of Settings,
+which are in a reserved directory.
+
+Test: AdditionalHotkeyRecordingTests;
+testCancelingKeepsShowingTheStoredHotkey fails before the
+fix and passes after. The other four cover what must stay as
+it was.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port:
+2-wrong-behavior-canceling-a-new-additional-hotkey-blanks-its-row
+kind=fix
+
+2026-12-11: Keep additional hotkeys that use a dead key
+
+When the Additional Hotkeys sheet closes, rows that were
+added but never recorded are dropped. The filter looked for
+charactersIgnoringModifiers, which is empty for a dead key
+pressed with a modifier, such as Option-` on a German
+keyboard, so such a hotkey was dropped without a message. It
+now uses -[iTermShortcut isAssigned], as loading and
+registering a profile's hotkeys already do.
+
+Two neighbors on the same path made the same assumption:
+
+-[iTermShortcut descriptor] was nil for these shortcuts. The
+warning that another profile uses the hotkey never appeared
+for them, and the windows of two profiles whose only hotkeys
+were different dead keys counted as opened by the same
+hotkey, because both had an empty list of descriptors.  The
+descriptor is now nil only for a shortcut that is not
+assigned.  Descriptors are never saved, and every caller
+only compares them.
+
+-[iTermShortcut keystroke] left out the key code of a
+shortcut read from a profile or filled in by the sheet, so a
+dead key was shown as "Hex Code 0x0" when the sheet's table
+was reloaded, and would have been again now that the row is
+kept. The key code is now used when the shortcut has one and
+has no charactersIgnoringModifiers. This also corrects the
+text of such a shortcut in Open Quickly and in the session
+hotkey fields.
+
+Also files three bugs found on the way: hotkey windows
+opened by double-tapping different modifiers do not hide
+each other; canceling the recording of an additional hotkey
+blanks its row; and there is no warning when another profile
+uses the hotkey as an additional one.
+
+Test: AdditionalHotkeyDeadKeyTests; the four tests that use
+a dead key fail before the fix and pass after. The other two
+check that a row never recorded is still dropped and has no
+descriptor.
+
+The whole suite's only failure is SettingsRouterRevealTests
+testEveryLinkedSettingIsListed, which fails the same way on
+the tree before this commit (bugs.md).
+
+Swift-Port:
+2-wrong-behavior-additional-hotkey-with-a-dead-key-is-dropped
+kind=fix
+
+2026-12-11: Catch up the string catalog after 3.7.11beta1
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-11: Add 3.7.11beta1 release notes
+
+Also add the 3.7.10 notes and trim what shipped in 3.7.10
+from the running notes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-11: Don't push the iTerm2 repo from the beta release
+script
+
+Tag locally and print the push commands instead, so a
+release can ship a fix before its commit is public.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-11: Rebuild it2 with the retry without the inherited
+cookie
+
+The retry from 786cf4b01 was in it2's sources but not in the
+checked-in binary that the app bundles.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-11: Stop untrusted text from calling functions or
+running tmux commands
+
+An interpolated string that begins with \! can no longer
+call functions.  The parser enforces this every time it
+parses the string, including in nested strings, so it does
+not depend on which variables are defined.  Checking a badge
+format once when it was set missed calls whose arguments
+were undefined variables, and a control sequence could
+define them later.
+
+Apply the marker, or escape the text, wherever untrusted
+text becomes an interpolated string: badges and profile
+properties set by control sequences, Set Title triggers, tab
+titles saved on the tmux server, tmux titles edited in Edit
+Session, URL values in profile names and directories,
+literal directory paths, background images, and Bonjour host
+names. Control sequences can no longer set variable bindings
+or add status bar components that call functions or run
+actions, and an unusable class name in a status bar layout
+no longer crashes.
+
+In tmux integration, quote names, directories, and formats
+so that they stay one argument, and escape # where tmux
+expands formats so that
+
+2026-12-11: Expect the overline attribute in attributed
+string builder tests
+
+Overline support added iTermOverlineAttribute to every
+string the builder makes, after these tests' expected output
+was written.
+
+2026-12-11: Fix typo in keyboard.py (#884) 2026-12-11: Add
+Window > Arrange Windows > Cascade Windows
+
+Cascades the windows on the current window's screen: they
+take the frontmost one's size and step down and right from
+the top left of the screen in their current stacking order,
+so every window stays reachable.  Windows on other screens
+are not touched.
+
+The size is shrunk to make room for the steps, but not below
+half the screen or below any window's minimum size (its
+panes, decorations, and toolbelt). Past that, the steps get
+smaller instead.
+
+Windows whose frames the user doesn't control are left in
+place: full screen, hotkey, minimized, other Spaces, Lock
+Size, Lock Location, and the maximized, centered, and
+edge-attached styles, which canonicalizeWindowFrame
+repositions. Any of these that would cover a cascaded window
+is ordered behind the rearmost cascaded window it overlaps.
+
+Stacking order comes from +[NSWindow
+windowNumbersWithOptions:] because NSApp.orderedWindows
+omits panels, which accessory windows are.
+
+2026-12-11: Fit the natural-width work to changes made
+alongside it
+
+- The GPU box, frame and underline cursors took their width
+from the
+  double-width flag after the cursor renderer was
+  reorganized, which made a single-width frame cursor zero
+  pixels wide and crashed drawing it. They use the width in
+  cells again.
+- Tests added alongside it pass the column edges and span
+positions
+  that the renderers now take.
+- The cursor now redraws the text under it even on an empty
+cell, so
+  the flag that asked for that is gone.
+- The settings snapshot includes naturalWidthComplexScripts.
+
+2026-12-11: Send history tile row layouts only to phones
+that take them
+
+An older phone ignores them, so they were worked out and
+sent for nothing.
+
+2026-12-11: Show iTerm2 Buddy where natural-width columns
+are
+
+With naturalWidthComplexScripts on, a row with
+complex-script words has columns that are not one cell each.
+The mac now tells a revision-17 phone where each such row's
+columns are: live rows as changes after each frame's config,
+and history rows with their tiles. The phone maps touches,
+selection handles and the magnifier through them. Older
+phones get none and are not charged for them; an older mac
+sends none and the phone keeps mapping one cell per column.
+
+2026-12-11: Release note for bidi mouse fixes
+
+2026-12-11: Convert selection boundaries consistently on
+bidi rows
+
+Follow-ups to hit testing bidi rows at the cell under the
+mouse:
+
+- Dragging a shift-click extension to the right margin of a
+right-
+  justified row now converts the edge, the start of the
+  line, instead of leaving it as the other end of the row.
+  In word, line and smart modes the edge converts as the
+  cell beside it, for clicks, drags and mouse-down.
+- A left-to-right line converts boundaries the same way in
+scrollback,
+  where its bidi info is unpadded, as on the live screen.
+- Extending picks boundary or cell conversion from the mode
+the
+  extension will actually use, the last subselection's, in
+  one place.
+- Click then shift-click converts both ends as boundaries,
+starting at
+  the click's boundary, which may be the right edge of the
+  row. The find cursor stays the cell clicked, so Find Next
+  is unchanged, and a plain click performs its click actions
+  once.
+
+2026-12-11: Hit test bidi rows at the cell under the mouse
+
+On a bidi row the mouse is over a visual column, but the
+model is addressed by logical cell. Several sites used the
+visual column as a logical one: the context menu's image
+menu, Copy Link Address and its check for a click inside the
+selection; Copy Link Address; the Cmd-hover underline;
+Cmd-Shift-click; the pointer over images; revealing or
+keeping open a note; and Option-click cursor placement. They
+now convert first. The legacy renderer also drew note
+underlines at the noted cells' logical columns instead of
+where the text is drawn.
+
+Shift-click and dragging to extend a character selection
+convert the click as a boundary between cells, since the
+left edge of a cell in a right-to-left run is its logical
+end.
+
+2026-12-11: Draw each background's text only over its own
+cells
+
+When text colors depend on the background, the legacy
+renderer draws a group of runs that may share a shaped word
+once per run, clipped to that run's columns. It clipped to
+the run's visual range, which on a bidi row is only the hull
+of its cells, so runs overlapped and a later run repainted
+other runs' text in its own colors. It also drew a right-to-
+left row, which has about one run per cell, once per cell.
+
+Each run's clip now comes from the visual columns of its own
+cells, and runs that look the same are drawn together, so a
+group is drawn once per distinct appearance and a group with
+one appearance is drawn once, unclipped.
+
+2026-12-11: Keep complex-script words whole in dimmed panes
+
+When text colors depend on the background (dimming, muting,
+minimum contrast, or thin strokes on dark backgrounds only),
+the legacy renderer drew each background run's cells by
+themselves, so a run edge inside a word, such as where faint
+text, a background color, or a selection starts inside a
+Devanagari conjunct, split the word and broke its shape.
+
+On bidi and complex-script rows, runs whose edges may fall
+inside a shaped word are now grouped. For each run, the
+group's whole text is drawn with that run's colors, clipped
+to the columns where that run's background is drawn.
+
+2026-12-11: Keep faint complex-script words whole in both
+renderers
+
+When faint text starts or ends inside a shaped word, such as
+halfway through a Devanagari conjunct, the legacy renderer
+split the word at the faint edge and drew each half
+separately, breaking the conjunct. The GPU renderer already
+shaped it whole.
+
+On rows that need shaping, background runs that differ only
+in faintness are now combined, and the builder treats
+faintness as a color change, so the word stays in one
+attributed string. Each faint cell's text is still blended
+with its own cell's background.
+
+2026-12-11: Lay out complex-script words in cheap strings
+
+With zippy drawing, a run of characters that are one UTF-16
+unit each, such as , gets a cheap string. The natural-width
+layout assumed only ASCII did and skipped them, so such
+words stayed on the grid. Both renderers shape a cheap
+string with Core Text when its font lacks a glyph for any of
+its characters, and otherwise draw it one glyph per cell.
+The layout now makes the same test.
+
+2026-12-11: Place inline items by natural-width column
+layout
+
+With natural-width layout on, a complex-script word's
+columns aren't all one cell wide, so things placed at a
+column must use the row's layout:
+
+- Screenshot redaction boxes, the preview's highlight and
+hit testing, and
+  the blurred selection region cover each row's columns as
+  drawn. A box over several rows becomes one rect per run of
+  rows laid out alike.  Screenshots are drawn without the
+  sticky command line, so they use the data source's own
+  row. The streaming encoder computes rects on the main
+  thread.
+- The legacy renderer's note underline and the note bubble's
+anchor.  - The find indicator crops to where its clip drew
+the match and is placed
+  over where the view draws it.
+- The cursor's center, used by the find-cursor spotlight.  -
+Dragging an inline image picks its column and origin by the
+layout.
+
+iTerm2 Buddy still uses one cell per column; the setting's
+description now says only that.
+
+2026-12-11: Hit test natural-width rows by their layout
+
+With naturalWidthComplexScripts on, converting between
+points and columns uses each row's column geometry, as last
+drawn: clicks, mouse reporting, kitty drops, Quick Look
+hover and link rects, URL actions, input method rects, the
+cursor frame, and accessibility frames.
+
+The drawing helper gives no geometry when the grid's width
+changed since it was configured, or for a line past the data
+source's end unless marked text spills onto it. Points above
+or below the grid take their column from the nearest row in
+it.
+
+Rows past the last line now fall through to the delegate for
+bidi info and external attributes, fixing copy mode's cursor
+on RTL rows.
+
+ColumnGeometry no longer traps on a non-finite or huge
+column when the cell width is zero.
+
+The setting's description lists what doesn't follow the
+layout yet.
+
+2026-12-11: Draw marked text in its rows in both renderers
+
+Input method marked text is now laid out once, by
+MarkedTextLayout, and both renderers draw the rows it
+produces in place of the rows it covers.  Legacy no longer
+draws marked text as a separate overlay, so it is shaped
+with the text around it, as the GPU renderer already did.
+
+The layout wraps without splitting double-width characters,
+blanks the cell it skips and any half of a double-width
+character it covers, puts DWL_SPACERs after each cell on
+DECDWL rows, recomputes the row's bidi info, and clears the
+external attributes of the cells it covers. The IME cursor
+is placed at its visual column. PTYTextView uses the same
+layout to count the rows marked text needs below the grid
+and its dirty rect.
+
+iTermExternalAttributeIndex gains -mutableCopyWithLength:,
+which works for a uniform index too.
+
+2026-12-11: Draw cursors and underlines over natural-width
+words
+
+On a row laid out at natural width, every cursor type now
+follows the row's column geometry in both renderers. A box
+or underline cursor covers what's drawn in its columns. On
+blank cells a wide word borrowed, it is a cell wide up to
+the next letter, and never narrower than half a cell. The
+vertical bar, password key, copy mode and IME cursors go to
+their column's left edge and keep their size. The GPU
+renderer recolors text under a moving box cursor by how much
+of each column it covers.
+
+Underlines and strikethroughs reach the end of a
+natural-width segment in both renderers.
+
+Also fixes a legacy renderer bug, independent of the
+setting: a spacing vowel sign's cell was left out of the
+underline's length.
+
+2026-12-11: Draw backgrounds and selection under
+natural-width words
+
+On a natural-width row, background colors, selection, and
+find highlights now start and end where their columns are
+drawn, in both renderers.
+
+The legacy renderer works out a row's complex range and
+column geometry once, when it builds the row's background
+runs, and the background and text passes share them. The GPU
+renderer places each background run with the row's column
+edges and stretches it by a fractional run length, so the
+shader's per-instance run length is now a float. Rows
+without a geometry keep the exact whole-cell arithmetic.
+Rows are merged into one background only when they share a
+geometry.
+
+Also pad the offscreen command line to the grid width
+everywhere a whole row or the cursor's neighborhood is read
+from it, which fixes reads past the end of its buffer.
+
+2026-12-11: Draw complex-script words at their natural width
+behind a flag
+
+Add the experimental advanced setting
+naturalWidthComplexScripts, off by default. With it on, both
+renderers draw each Devanagari-style word as Core Text lays
+it out, starting at its own first cell, using the row's
+column geometry table.
+
+- The attributed-string builder computes a row's geometry
+with its own
+  fonts, so the legacy renderer, the GPU renderer, and the
+  cursor redraw agree. One inline predicate chooses the
+  rows: no bidi info and a single-width line attribute.
+- Legacy glyph positions come from the table. The GPU text
+renderer
+  offsets each glyph by its column's distance from the grid,
+  reading the table's Float edges directly with a
+  points-to-pixels scale.
+- A per-text-view cache keyed on the row's cells, external
+attributes,
+  and the builder's layout settings means an unchanged row
+  isn't shaped again. The blink phase is part of the key
+  only for rows with hidden blinking text, and the cache is
+  cleared when the complex character registry reuses a code.
+- The offscreen command line is padded to the grid width
+before the row
+  is scanned or laid out, fixing reads past its buffer.
+- The complex-script pre-scan is shared, so the GPU renderer
+rules out
+  ordinary rows without calling into the detector.
+
+Selection, backgrounds, the cursor box, and hit testing
+don't follow the new positions yet.
+
+2026-12-11: Compute natural-width column geometry for
+complex-script words
+
+A Devanagari glyph can be two thirds of a cell to more than
+one and a half cells wide, so drawing each cluster at the
+start of its own cell leaves gaps in a word's headline and
+makes narrow letters collide.  NaturalWidthLayout computes a
+ColumnGeometry that draws each complex-script word as Core
+Text lays it out, starting at the word's first cell. Cells
+that Core Text draws as one group (a conjunct, or a pre-base
+vowel sign with its consonant) share the group's width. A
+word narrower than its cells leaves the spare room in its
+last column; a wider one takes room from blank cells after
+it. A word that can't be laid out this way is left as before
+without affecting the rest of the row.
+
+The positions come from the same glyph groups the renderers
+draw with: the alignment helper now reports each group's
+baseline, and glyphGroups() runs its grouping on a shaped
+line. ComplexShapingDetector finds the words.  Nothing uses
+the geometry yet.
+
+2026-12-11: Keep complex-script words whole across color and
+selection changes
+
+The attributed-string builder started a new string at every
+change in text color, and each string is shaped separately,
+so an SGR color change or a selection edge between the two
+halves of a Devanagari conjunct drew a half letter next to a
+full one instead of the conjunct. The legacy renderer also
+drew each side of a selection or find-match edge separately,
+so it split words the GPU renderer kept whole.
+
+Bidi rows already avoid this for Arabic: the builder keeps
+one string with per-range colors, and the legacy renderer
+combines runs across highlight edges and decides selection
+colors per cell. Apply the same to cells that must be shaped
+together: both in a script whose shaping spans cells, or a
+spacing mark. ComplexShapingDetector reports the run of such
+cells so a word with a color change on every cell is
+examined once, and an inline check rules out ordinary text
+without calling it.
+
+2026-12-11: Add a per-row column geometry table
+
+A row that draws complex-script words at their natural width
+needs to map columns to x positions and back without
+assuming every column is one cell wide. ColumnGeometry holds
+the edges of each column of one row, applied after bidi
+reordering. Its static conversions take an optional geometry
+and are exactly the ordinary grid arithmetic when it is nil.
+A table must start at 0, end at the row's width and never
+decrease, so the grid outside it is unchanged; an invalid
+table is rejected and the row is drawn the ordinary way.
+Nothing uses it yet.
+
+2026-12-11: Add failing tests for bidi rows hit-tested at
+visual columns
+
+Several mouse and drawing paths take the visual column under
+the mouse and use it as a logical column without going
+through the row's bidi lookup table, so on a right-to-left
+row they act on the wrong cell. These tests show the bugs
+and fail until they are fixed: shift-click extend, Copy Link
+Address, right-click inside a selection, the context menu's
+link and image lookups, the underlined-range hit test,
+annotations, option-click cursor movement, the
+mouse-over-image check, and the legacy renderer's note
+underline.
+
+2026-12-11: Shape complex scripts on the GPU renderer with
+ligatures off
+
+The GPU renderer draws a row one cell at a time unless it
+has bidi text or ligatures are on, so with ligatures off a
+Devanagari conjunct, a Khmer coeng stack or Mongolian
+cursive joining never formed. ComplexShapingDetector now
+finds the range of cells from the first to the last
+character in a script whose shaping joins letters in
+different cells, and only that range goes through the
+attributed-string builder and Core Text, in one call so a
+background change inside a word doesn't split it. Every
+other row keeps the per-cell path; a row of single code
+points below U+0900 is rejected with one comparison per
+cell.
+
+The range starts at the base of a leading spacing mark and
+extends over trailing spacing marks, so a mark is neither
+drawn twice (once with its base on the per-cell path, once
+alone in the shaped range) nor dropped.
+
+Which scripts need this is derived from the Unicode data
+instead of a hand-written list: scripts with a character
+that forms conjuncts or stacks (Indic_Syllabic_Category
+Virama or Invisible_Stacker) or whose letters join cursively
+(Joining_Type Dual_Joining), minus right-to-left scripts,
+which the bidi path already shapes.
+tools/generate_nscharacterset.py emits it into
+iTermCharacterSets.m. The generator is now pinned to Unicode
+17.0.0, the version the checked-in tables came from, so
+regenerating doesn't also move every other table to a newer
+Unicode version; downloads are cached per version.
+
+With the row output cache off (the default) the shaped range
+is rebuilt every frame, so make the attributed-string
+builder cheaper: a string's first run is created with its
+attributes directly, a single-run string no longer re-adds
+the per-string attributes it already has, and the builder is
+reset and reused instead of allocated per segment (often one
+word). On a 250x80 screen of Hindi this cuts the build from
+27.4 to 22.4 ms per frame with zippy drawing on and from
+35.7 to 26.2 ms with it off.
+AttributedStringBuilderOutputTests pins down the builder's
+exact output (string class, text, attribute runs and every
+attribute value) and was recorded from the code before the
+change.
+
+2026-12-11: Lay out Indic clusters as Core Text shapes them
+in the grid
+
+Two layout bugs in the shared alignment step, used by the
+legacy renderer and by the GPU renderer's shaped path:
+
+A vowel sign after a conjunct landed inside it. Core Text
+folds a later cell's letter into the conjunct glyph ( in ),
+so that cell has no glyph of its own, and the vowel sign
+drawn in it started a new group pinned to the cell's start.
+The helper now extends the builder's draw cells after
+shaping: every character in a cell whose letter has no glyph
+moves to the cell of the glyph that absorbed it.  This is
+done once per line, on a copy, since the builder's data can
+be shared through caches.
+
+A pre-base vowel sign hung into the previous cell. A group
+was anchored at its base consonant, and Core Text draws
+before it. A group's baseline is now its leftmost glyph that
+has an advance, so
+ starts at its cell. Zero-advance marks still never move it.
+
+Each group is anchored at its lowest character index, always
+a character in its first cell, and every glyph is measured
+from it.
+
+2026-12-11: Draw shaped GPU glyphs in their anchor's cell
+
+When the GPU renderer draws a row from Core Text-shaped
+attributed strings (ligatures on, or a bidi line), the
+alignment helper gives each glyph an offset from its group's
+anchor cell, but the glyph was placed at its own character's
+cell. A spacing vowel sign is drawn in its base's cell, so
+every one landed a cell too far right ( drawn as
+   ).
+
+The helper now reports each glyph's anchor character, and
+the GPU places the glyph at that character's draw cell. The
+source cell is still the glyph's logical index. Reporting
+the anchor, rather than using each character's own draw
+cell, also covers a pre-base vowel sign that joins the
+preceding group, as in .
+
+2026-12-11: Flag a spacing mark's cell when more of its
+cluster comes with it
+
+enumerateComposedCharacters: starts a new cell at a spacing
+combining mark so the preceding base can draw it.
+StringToScreenChars only flagged that cell when the mark
+arrived alone. A mark followed by a nonspacing mark (the
+and  of ) or a mark outside the BMP (Kaithi, Sharada,
+Grantha) took the composed path unflagged, so it was drawn
+on its own with dotted circles that could cover the next
+letter.
+
+Test 3.4 pinned the supplementary-plane behavior as current
+behavior; it now asserts the mark is flagged.
+
+Reported in
+https://ankursethi.com/blog/terminal-emulators-complex-scripts/
+
+2026-12-11: Fix regressions in the new Settings window
+versus the classic one
+
+- Automatic Switching: removing a rule while editing it
+removes only that
+  rule, and rules are vertically centered in their rows.
+- Triggers: edits are saved as they're typed, and sessions
+get them at most
+  every 3 seconds, when the edit ends, when Settings stops
+  being key, when another profile is chosen, or when the
+  page is left. Clicks apply at once.
+- Font options survive choosing another profile.  -
+Configuring a status bar component opens the new window's
+editor at that
+  component, but not for a deleted profile or under an open
+  sheet.
+- Renaming a profile that matches the filter keeps it
+chosen.  - The non-default indicator uses a new profile's
+defaults, compares numbers
+  within an epsilon, and treats the home folder as the
+  default directory.
+- Edit Session refreshes when opened again for the same
+session.  - The folder chooser and key binding sheet save
+only to the profile they
+  were opened for.
+- Tabbing through Width or Height without typing stores
+nothing.  - HDR brightness sliders snap to their ticks.  -
+The tmux checkbox restores the menu's earlier choice, and
+the menu's
+  indicator compares against the real default.
+- The UI Elements shell integration note goes away once it's
+in use.  - Directory completion leaves out variables not yet
+known.  - PDFs can be chosen as profile icons.  - Deleting
+the default manual AI model picks another default.  - API
+permission lists are usable with the Python API off.  -
+Release note, advanced setting description, and stale
+comments updated.
+
 2026-12-10: Choose a lone match when Return is pressed in
 the profile filter
 
