@@ -1,3 +1,1582 @@
+2026-12-12: Tell the migration's agents to read rules for
+their purpose
+
+The owner, 2026-12-12: "Read the rules with common sense and
+wisdom not as a textual literalist." README.md section 7
+already says so; the author and reviewer definitions, the
+unit skill and the night job's prompt now say it too, so
+that a session does not park a unit or queue a question on a
+literal reading that defeats a rule's purpose.
+
+The author and reviewer definitions also say that
+SWIFT-MIGRATION-UNSAFE(system) covers a pointer passed to
+the app's own C that stays in C, as translation-rules.md
+does.
+
+The question about the nights' sign-in leaves
+owner-queue.md: the owner signed in again.
+
+2026-12-12: Share process table reads across concurrent
+working directory polls (#878)
+
+A working directory poll whose foreground job isn't a shell
+at its prompt reads the whole process table with
+KERN_PROC_ALL. Each of these walks ran on its own thread
+from the global queue, so with many sessions a burst of
+polls read the table many times at once. Walks now run one
+at a time on a serial queue and reuse the last table a walk
+read for up to 1 s, by CLOCK_MONOTONIC_RAW. A walk reads a
+new table when its foreground process group has no live
+leader, since the group may have exited after the saved
+table was read, or when the group isn't in the saved table,
+so a job started after it was read is still found. A failed
+read clears the saved table. The process cache still reads
+its own table on every refresh.
+
+The synchronous lookup waits half a second, so its walk
+stays on the global queue with its own read instead of
+queuing behind other sessions' walks.  2026-12-12: Only
+follow workgroup changes on tmux 3.7 and later
+
+Before 3.7, tmux checks control-mode subscriptions with no
+session while a detaching client is between leaving its
+session and closing its connection, and an every-pane (%*)
+or every-window (@*) subscription then crashes the server.
+6859ddb03 gated the layout and pane-border-lines
+subscriptions, but the workgroup attacher still made %* and
+@* ones on every tmux 3.2 and later connection. On older
+tmux it now adopts instances when the connection starts and
+makes no subscriptions.
+
+Fixes GitLab issue 13249.
+
+2026-12-12: Keep only the session GUID from the originating
+arrangement (#882)
+
+Change Profile in Arrangement uses the saved session GUID.
+Keeping a copy of the whole arrangement also keeps its
+encoded scrollback alive after restoration.  2026-12-12: Fix
+follow-up issues in lazily formatted performance stats
+
+Read the updateDisplay histogram through a weak reference to
+the cadence controller, so the copied stats show its current
+histogram and a closed session's histogram is not kept
+alive. Saving a nil log removes the entry again, and entries
+whose block returns nil are skipped. Make the stubs used
+when precise timers are disabled static inline and match the
+real declarations.
+
+2026-12-12: Follow up on the iTermServer file descriptor
+fixes
+
+- Share one cap on a server's children between client and
+server. The
+  client accepted at most 4096 in a handshake, but a server
+  could now have up to OPEN_MAX, so a busy server's sessions
+  couldn't be restored.  The server now refuses launches
+  past the cap.
+- If poll() fails, report every file descriptor as ready, as
+select()
+  did, so the server's loops don't spin.
+- Keep the pollfd array on the stack so a forked child can
+call the
+  select helpers without allocating.
+- Wait for processes to exit with kqueue in the hardening
+tests instead
+  of polling.
+- Add a release note.
+
+2026-12-12: Make VT100Token smaller (#843)
+
+Each token embedded a 64-cell buffer for a preconverted
+string, which made every token 1.8 kB even though only
+non-ASCII strings use the buffer.  Allocate it only when a
+string is converted.  2026-12-12: Format performance stats
+only when they are copied (#852)
+
+Every frame the GPU renderer drew, and every tenth display
+update, formatted histograms that are only read by the Copy
+Performance Stats menu item.  2026-12-12: Fix the trimmed
+LineBuffer copy's cursor line and share the copy code
+
+copyWithMinimumLines:atWidth: copied cursor_rawline
+unchanged, but it counts from the first block, so after
+dropping blocks it pointed past the end of the copy. It now
+moves up by the raw lines in the dropped blocks.
+
+copyWithZone: and copyWithMinimumLines:atWidth: now share
+one helper, copyDroppingFirstBlocks:, so their field lists
+can't drift apart, and both run the debug sanity check
+again.
+
+Move the iTermCumulativeSumCache copyFromIndex: tests to
+Swift.
+
+2026-12-12: Keep iTermServer from running out of file
+descriptors and exiting (#879)
+
+When iTermServer exits, every session it runs ends. It could
+exit just because iTerm2 reconnected to it:
+
+- It made a pipe for each connection and never closed its
+end, so it had one more file descriptor each time iTerm2 was
+restarted.  - It ran with the default limit of 256 file
+descriptors, and it needs one for each session.  - Once it
+couldn't make a pipe it left its main loop and exited. It
+did the same if the client disconnected before it got the
+pipe.
+
+Close both file descriptors when a client disconnects. If
+setting up a connection fails, wait for another one for as
+long as there are children. Raise the limit to 10240, but
+give children the original one. Before lowering it for a
+child that iTermExec runs, close the file descriptors the
+child inherited, because iTermExec closes only those under
+the limit and they include other sessions' ttys. posix_spawn
+closes them itself. If the limit didn't need raising, leave
+it and the children alone: posix_spawn still closes file
+descriptors without a loop, which is how it avoids the slow
+loop in iTermExec (issue 5391), and iTermExec still closes
+the ones under the limit as before.
+
+Use poll() instead of select() in iTermSelect() and
+iTermSelectForWriting(), since select() can't handle file
+descriptors over 1023. As with select(), a file descriptor
+whose other end was closed is ready for both reading and
+writing.
+
+Store the error from a failed write whenever the caller asks
+for it. The write path stored it only if the variable
+already had a nonzero value, and it would have crashed on
+NULL, which no caller passes. Logging no longer changes
+errno before it's used. Remove the assert in ReportChild()
+that the error isn't EAGAIN, so a report that fails that way
+ends the connection instead of the server. Sending the file
+descriptor already stored its error, so the assert could
+fail before this change too.
+
+Initialize a request before reading it, because it's freed
+if the client disconnects. Don't leak the pipe if encoding
+the message that sends it fails. Sleep briefly when accept()
+fails for lack of file descriptors instead of trying again
+in a tight loop.
+
+Let up to 16 connections wait to be accepted. A connection
+waits in the queue even after its client hangs up, and while
+the queue is full, connect() fails with ECONNREFUSED. With
+room for one, a client that connected and gave up made
+iTerm2's own connection fail, and iTerm2 doesn't attach to a
+server it can't connect to.
+
+With the higher limit a server can have more than 1024
+children, so let the client accept a handshake that reports
+up to 4096. Wait for whichever children have exited instead
+of calling waitpid() for each child on every SIGCHLD, and
+keep waiting if reporting one to the client fails.
+
+The tests run the real server in a temporary folder through
+a new harness, MultiServerTestHarness, which talks to it
+over its socket one message at a time and can count its file
+descriptors.  2026-12-12: Don't copy the blocks that
+copyWithMinimumLines:atWidth: drops (#880) 2026-12-12: Sort
+Touch Bar items by label the way Finder sorts names
+
+iTermTouchbarMappings sorted Touch Bar items by their
+actions' labels with -[NSString compare:], kept on purpose
+in the port. The owner read it as a bug: is the
+non-localized sorting in sortedTouchbarItems(in dict:
+NSDictionary) a bug or a feature? Reads as a bug to me, in
+which case you should use swift's < or String.compare(_:).
+Asked which comparison, he answered: Follow Swift best
+practices. For strings shown to the user in a list, Apple's
+documented practice is localizedStandardCompare(_:), so the
+comparator now uses it. Swift's < was not used because it is
+not localized either and orders by Unicode scalars: it sorts
+diter after Zoom.
+
+Behavior changes, in the Touch Bar customization palette and
+the Touch Bar tables of both settings windows: - Case
+decides only between labels that are otherwise the same:
+  apple now sorts before Banana (it sorted after, since
+  every capital came first).
+- Labels that differ only in case, which sorted capital
+first, now
+  sort in the order the current language gives them
+  (lowercase first in most languages, capital first in
+  Danish). Only identical labels tie and fall back to the
+  stored dictionary's -allKeys order.
+- Runs of digits compare by value: Item 2 now sorts before
+  Item 10.
+- Accented letters sort with their base letters and next to
+them:
+  diter now sorts after apple (it sorted before every
+  lowercase label).
+- The order follows the current locale's collation rules.
+Unchanged: identical labels keep the stored dictionary's
+-allKeys order, and the comparator's results for an action
+with no label are the same as before.
+
+Tests: in iTermTouchbarMappingsTests, the case test now pins
+apple
+  before Banana and the accented test pins apple, diter,
+  Fermer, as the owner's decision above approves; a new test
+  pins Item 2 before Item 10. All three were seen failing
+  against the old comparator, each with the old order, and
+  passing after. Their labels are chosen to order the same
+  way in every Latin-script locale, since the comparison
+  uses the current one. The other 16 tests pass unchanged.
+Release note added under Improvements.
+
+Swift-Port: iTermTouchbarMappings kind=improve
+
+2026-12-12: Make the attributed string builder tests
+independent of test order
+
+Six tests of AttributedStringBuilderOutputTests expected
+iTermMetalFontIDAttribute=0 for Menlo 11. A font's metal
+font ID is handed out by a process-wide counter in the order
+fonts are first seen, so 0 held only when no earlier test
+had registered a font. In a whole-suite run
+AdjustProfileFontSizeTests builds a FontTable for a Monaco
+12 profile first, Monaco 12 takes ID 0, Menlo 11 gets 1, and
+the six tests failed.
+
+The IDs are permanent by design (the GPU renderer keys its
+glyph caches on them), so there is nothing for the earlier
+class to restore. The tests now describe the attribute as
+"idOfNSFont" when it equals the -it_metalFontID of the
+string's NSFont, and print both numbers otherwise. That
+checks what the builder promises (the ID of the font in the
+same attributes) without depending on what ran before; a
+builder that wrote the wrong ID still fails all six.
+
+Swift-Port: order-tests kind=fix
+
+2026-12-12: Make iTermSlowOperationGateway's ready flag
+atomic
+
+The thread sanitizer reported a data race on the gateway's
+ready flag: the XPC handshake's reply sets it on a queue of
+the XPC connection while request methods read it on whatever
+thread calls them, and the property was a nonatomic BOOL.
+Each use is a single read or write that publishes no other
+state (the connection is created before the handshake is
+sent), so declaring the property atomic is sufficient: its
+synthesized accessors become atomic byte loads and stores.
+
+The new test writes the flag on one thread and reads it on
+another with nothing the thread sanitizer sees as ordering
+the two, so a thread-sanitized run reports the race against
+nonatomic accessors on every run. It is in Objective-C
+because it needs relaxed atomics, which Swift lacks at the
+macOS 13 deployment target. Without the sanitizer the test
+passes either way; it checks only that the value written is
+the value read.
+
+Swift-Port: ready-race kind=fix
+
+2026-12-12: Read the app hotkey's settings at the width of
+their types
+
+The owner asked: Is the existing use of intForKey a bug,
+considering NSEventModifierFlags is a 64 bit type?
+
+It loses nothing a writer stores today. The classic Keys
+pane stores the three settings with setInt: (key code from a
+16-bit event key code, character as one UTF-16 code unit,
+modifier flags truncated to unsigned int), the new Keys page
+stores them as Int from the same event fields, and the
+migration helper stores 0. AppKit's modifier flags stop at
+bit 24, so every stored value is between 0 and 2^31 and
+reads the same through int as through NSUInteger. The
+shortcut also masks the modifiers to Command, Option, Shift,
+Control, the numeric pad flag and the leader flag, so no bit
+an int read could lose or sign-extend there ever reaches it.
+
+invalidate() now reads the modifier flags and the key code
+with unsignedIntegerForKey:, the width and signedness of the
+types they become, and needs no narrowing for them. The
+character is read the same way and narrowed to a UTF-16 code
+unit with it_narrow, which reports a value that does not fit
+in beta builds and keeps its low 16 bits, as before.
+
+Behavior change, only for a value written by hand or by a
+script through the API: a stored key code or modifier value
+at or above 2^31 is no longer truncated to 32 bits or
+sign-extended, and a negative integer modifier or key code
+no longer fails a beta assertion and still becomes the same
+large unsigned value. A stored real out of range converts
+differently (-1.0 now reads as 0). A key code above 32 bits
+is kept, so the hotkey no longer matches the key its low
+bits name.
+
+Tests: 1 new in iTermAppHotKeyProviderTests (a stored key
+code with
+  bit 32 set is kept), seen failing with the int read and
+  passing with the new one; the other 14 pass before and
+  after.
+
+Swift-Port: iTermAppHotKeyProvider kind=improve
+
+2026-12-12: Enable new and moved actions in Edit > Actions
+
+An action added in Settings > Actions or the toolbelt, or
+dragged to a new position in either list, got an item in
+Edit > Actions with a title and represented object but no
+action. AppKit disables an item with no action, so the item
+was grey, and a Select Menu Item key binding that named it
+beeped (or fired another enabled item with the same title),
+until relaunch or a full reload of the list.
+
+iTermActionsMenuController now builds every item in one
+method, -itemForAction:, which sets the action applyAction:,
+the title and the represented object. The full reload and
+the insertion path (which a move also uses) both call it. An
+edit in place still updates the existing item.
+
+The characterization tests that pinned the missing action
+now expect applyAction: on every item, and a new test checks
+that inserted and moved items are enabled when something
+handles applyAction:. The owner: Fix the real bug in Edit >
+Actions.
+
+Swift-Port:
+2-wrong-behavior-new-or-moved-actions-are-disabled-in-the-edit-menu
+kind=fix
+
+2026-12-12: Make iTermHotkeyPreferencesModel's array
+properties plain Swift arrays
+
+The port kept the Objective-C strong attribute on
+alternateShortcuts and alternateShortcutDictionaries by
+giving each property two members: an @objc NSArray? under
+the Objective-C name and a @nonobjc Swift array under the
+Swift name, with as? casts and it_fatalError between them.
+
+Each property is now one @objc Swift array property,
+[iTermShortcut]?  and [[AnyHashable: Any]]?, with the same
+Swift signatures as before, so the Swift callers are
+unchanged. The NSArray twins, the casts and their
+it_fatalError cases are gone. The generated header now
+declares them as copy, typed NSArray<iTermShortcut *> and
+NSArray<NSDictionary *>. The two Objective-C callers, the
+hotkey panel's window controller and the classic settings'
+Open Hotkey Panel action in
+ProfilesKeysPreferencesViewController, compile against them
+unchanged.
+
+Behavior change: setting alternateShortcuts from Objective-C
+keeps a copy of the array instead of the caller's object.
+Nothing in the tree keeps and mutates an array after setting
+it here, and the shortcut objects inside are still shared,
+not copied. A non-dictionary in a stored profile's alternate
+shortcuts (only a hand-edited profile can hold one) now
+traps in Swift's array bridging, before the setter runs,
+instead of at the removed it_fatalError; both crashed, as
+the Objective-C did in +[iTermShortcut
+shortcutWithDictionary:].
+
+The owner approved the attribute change, and with it the
+change to the committed assertion that pinned strong (Q44):
+A strong array (i.e., not copy) is usually a bug, unless
+it's meant to be written to externally.
+
+Tests: testPropertyAttributes now expects copy for
+alternateShortcuts
+  (seen failing on the old code, passing after) and for
+  alternateShortcutDictionaries (added after the change;
+  passing). The other 20 tests of
+  iTermHotkeyPreferencesModelTests, including
+  testShortcutsAreKeptNotCopied, and
+  AdditionalHotkeyRecordingTests and
+  AdditionalHotkeyDeadKeyTests pass unchanged.
+
+Swift-Port: iTermHotkeyPreferencesModel kind=improve
+
+2026-12-12: Make iTermCachingFileManager's shared instance a
+static let
+
+The port made +cachingFileManager with [[self alloc] init]
+semantics: an optional static instance under a lock, made
+with self.init() from a required initializer, so that
+whichever class asked first, possibly a subclass, decided
+the instance's class. Asked whether the class has
+subclasses, the owner said: Does it actually have
+subclasses? Usually [self alloc] is just a synonym for
+[MyClass alloc] if there are no subclasses. It has none: no
+Objective-C, Swift, test, nib, string or other target in the
+tree, the submodules included, subclasses it or names it
+outside its own file, its tests and three calls in
+iTermSemanticHistoryController.m, and it never had one in
+its history.
+
+The shared instance is now a private static let, the
+accessor returns it, and the lock, the optional, the
+required initializer and the comment explaining the
+receiver-dependent design are gone. The selector, the return
+type and the type encoding of +cachingFileManager are
+unchanged. One behavior changes: a subclass that asked first
+would have received an instance of itself, and it now
+receives the base class's instance. No subclass exists, so
+the app cannot reach that case.
+
+Tests: the 18 in iTermCachingFileManagerTests pass
+unchanged, including
+  testSubclassGetsTheExistingSharedInstance, which makes a
+  subclass at run time after the base class made the
+  instance; two sentences of its comment that described the
+  receiver-dependent design are removed.
+
+Swift-Port: iTermCachingFileManager kind=improve
+
+2026-12-12: Record the migration work of 2026-12-12 and add
+a night author setting
+
+Documents and tools for one night and the day session beside
+it.
+
+Units. Six full-path units are ported and closed, so their
+dossiers came and went: iTermSetCurrentTerminalHelper,
+iTermCachingFileManager, iTermServiceProvider,
+iTermTouchbarMappings, iTermAppHotKeyProvider and
+iTermHotkeyPreferencesModel. Three have a dossier and tests
+and wait: iTermActionsMenuController on the owner (Q42,
+Q43), iTermStatusBarKnobColorViewController and
+ScriptTrigger on a database refresh, because the database
+gave no answer for them. The night parked iTermSocketAddress
+at its dossier (Q45). claims.md has each row.
+
+owner-queue.md: Q42 and Q43 for the actions menu port, Q44
+on array properties that change from strong to copy, Q45 on
+NSObject as a framework ancestor, and R11 proposing a note
+on shared instances made with [[self alloc] init].
+
+traps.md: -[NSString compare:] is not Swift's
+String.compare(_:) or <; a bridged Swift dictionary does not
+keep NSDictionary's key order; a shared instance made with
+[[self alloc] init] belongs to the receiver; a bridged
+header can make untyped sends ambiguous.
+
+bugs.md and bugs/: an action added or moved is disabled in
+Edit > Actions until relaunch (a new bug file); six tests of
+AttributedStringBuilderOutputTests depend on test order; a
+data race on iTermSlowOperationGateway's ready flag; tool
+defects met during the session (batch_gate.py and mnemonic
+diff prefixes, batch_gate.py save with an unmerged file,
+warning_survey.py without --root, swift_interface.py reading
+the main checkout's headers from a lane); and the night's
+own entries and closing checks.
+
+nightly_start.sh gains NIGHTLY_MAX_AUTHORS (default 3, 1 to
+8): how many unit authors a night runs at once, with a
+sentence in the prompt when it is not 3, tests, and a
+decisions.md row quoting the owner.
+
+Later the same day the owner answered the queue, and the
+records above changed accordingly (the Q and R numbers below
+are the ones he answered; the Q42 and Q43 named above are
+among them).
+
+Hot paths (Q38). Code run once per visible line of a
+refresh, or per character, cell or token, is hot. Code run
+once per refresh is not hot by itself but has a budget: 120
+Hz leaves about 8 ms per refresh, including drawing; about
+10 microseconds added does not matter, about 1 millisecond
+is a huge problem. A once-per-refresh unit is ported on the
+ordinary path when its added work is at most about 10
+microseconds per refresh, shown by reasoning for trivial
+work and by measurement when in doubt; one measured well
+above that goes to the owner.  hot-paths.md states the test;
+iTermMutableOrderedSet and iTermFindOnPageHelper stay hot,
+while iTermCopyModeState, iTermRawKeyMapper, the other key
+mappers and MovingAverage are unparked or unlisted.
+
+Hotkey windows (Q39). Windows that share a hotkey must open
+and close together; the bug file now says to count windows
+as siblings when they share any hotkey and no longer waits
+on the owner.
+
+Settings (Q42). sources/Settings/ is no longer reserved.
+reserved.md keeps its table, empty, and records the new
+rule, which README.md section 5 repeats for bug fixes: a
+behavior change in settings is made in both the classic
+settings and the new Settings window, once in the shared
+define() where a page is converted. The bugs and units that
+waited only on the reservation no longer wait.
+
+-Wselector (Q43). applyAction: stays declared in a header,
+as the owner asked: the extract commit of
+iTermActionsMenuController moves the category into its own
+bridged header, which the Swift port needs, and the old
+header imports it. The declaration does not remove the
+-Wselector hit, which fires because the method is declared
+but not implemented in the file, so until the owner answers
+Q47 the explicit commit leaves the file out of the strict
+set.
+
+Array properties (Q44). A ported array property may be a
+plain Swift array (copy) unless something writes to it from
+outside; a strong array is usually a bug.
+translation-rules.md section 4 states it, and
+iTermHotkeyPreferencesModel was simplified accordingly.
+
+Qualifier and lints (R9, R10). A text match in a file that
+is not the app's code (any .py file, or a file under the
+test folders, tools/ or AILiveHarness) does not fail light
+condition 3f; the stage-one-concurrency lint skips test
+code. Both tool changes land in this commit. Q49 and Q50 ask
+the owner whether the tools went further than he approved:
+R9's matches are ignored rather than MANUAL, and R10 skips
+the whole concurrency rule in test code.
+
+Shared instances (R11). [[self alloc] init] in a class with
+no subclasses is a static let; the receiver-dependent form
+is only for a class that has subclasses.
+translation-rules.md section 6, concurrency.md section 5 and
+traps.md say so, and iTermCachingFileManager was simplified
+accordingly.
+
+Touch Bar sort. The owner said the sort's comparison reads
+as a bug to him, but Swift's < and String.compare(_:) also
+change the order of accented and mixed-case labels, so Q48
+asks him to choose among <, localizedStandardCompare(_:) and
+keeping -compare:, recommending localizedStandardCompare(_:)
+because users see the list. The traps.md entry on -compare:
+now says to ask whether the Objective-C's comparison was
+deliberate, and points at Q48.
+
+Fixed bugs.md entries. The ready flag race and the six
+order-dependent attributed string builder tests are recorded
+as fixed, and traps.md gains two test traps: metal font IDs
+depend on test order, and a hotkey's modifier flags are
+masked before a test can see them.
+
+The answered entries leave owner-queue.md, and Q46 asks
+which marker applies to a pointer passed to an inline C
+function in the app's own header.
+
+or lies under the test folders or tools/
+(DB_BASE_NOT_APP_DIRS). The match is listed as "not
+evidence", with the reason for each kind of file. The
+proposal the owner approved made such a match MANUAL; the
+tool sets it aside instead, on the migration's own finding
+that no route exists from Python text to a selector: a
+script talks to the app only through the scripting API,
+whose menu item requests name an item by identifier and send
+that item's own action, and whose properties and built-in
+functions are looked up in the API's own tables. sources/API
+holds no NSSelectorFromString, valueForKey: or
+performSelector: on a name taken from a request. The owner:
+Yes, of course. Python code is not compiled into the app. A
+match in a resource of the app still fails the condition.
+iTermPolyModalItems, whose -checkboxes was matched only in
+api/library/python/iterm2/iterm2/alert.py, now qualifies
+light like the other three classes in
+iTermAlertBuiltInFunction.m.
+
+R10: swift_lints.py no longer reports stage-one-concurrency
+in test code. Test code means a file in a directory whose
+name ends in "Tests" or in AILiveHarness. The integer lint
+already used that definition, which now lives in
+swift_lints.py and is shared by swift_ast_lints.py.  The
+skip is temporary by the owner's word: I expect we will
+eventually fix these things to be properly annotated. You
+can skip the tests for now. This clears the five findings in
+ModernTests/iTermGlobalSearchResultTests.swift and, in tree
+mode, 227 more in two other test files. No other finding
+changes.
+
+The swift-migration-unit skill no longer speaks of a
+reserved file: nothing has been reserved since 2026-12-12,
+and a fix that changes behavior in settings is made in both
+settings windows.
+
+A second round of answers the same afternoon (Q45 to Q50).
+
+Rules are read for their purpose. The owner, asked whether
+NSObject counts as a framework ancestor for deleting dead
+methods: Read the rules with common sense and wisdom not as
+a textual literalist.  README.md section 7 gains a
+paragraph: a literal reading that defeats a rule's purpose
+is replaced by the sensible one, which the orchestrator acts
+on and records in decisions.md instead of parking a unit or
+queueing a question; a reviewer does not block on such a
+reading; a question still goes to the owner when the
+sensible reading is genuinely uncertain or hard to undo.
+
+Framework ancestors. hidden-callers.md section 1 now says
+that a framework ancestor is an AppKit or similar class that
+calls its subclasses' methods by selectors no header
+declares, and that a delegate, data source or target of a
+framework object counts as having one; NSObject alone does
+not, since what it calls by name is declared in Foundation
+headers or found by the census through its key-value coding
+key. The deletion of -[iTermSocketAddress
+isEqualToSockAddr:] may proceed as its dossier planned, so
+the unit is no longer parked (P2 removed); what remains is
+the kind of its preparation commit and one more dossier
+round.
+
+Pointers to the app's C that stays C. The owner: For Q46,
+Treat it as permanent. translation-rules.md sections 8 and 9
+widen SWIFT-MIGRATION-UNSAFE(system) to the app's own C that
+performance.md section 2 or an owner's decision keeps in C,
+such as the screen_char_t helpers (objc-state.md section 1
+and phase0.md section 6 say so too). The marker at
+ScreenCharSetDWC_RIGHT in TriggerActionTestSupport.swift
+becomes UNSAFE(system); the lints accept it unchanged.
+
+The strict set and applyAction:. The owner chose Option (a):
+iTermActionsMenuController.m stays out of the strict set
+until its port deletes the @selector. The unit is unblocked.
+
+Lint scopes. Q49: I'm fine with it being one step past my
+approval.  qualify_unit.py keeps ignoring text matches
+outside the app's code.  Q50: Keep the whole-rule skip. The
+concurrency lint keeps skipping the whole rule in test code.
+
+The Touch Bar sort. Asked which comparison to use (Q48), the
+owner said Follow Swift best practices, read as Apple's
+documented practice for strings shown in a list:
+localizedStandardCompare(_:), as landed in Sort Touch Bar
+items by label the way Finder sorts names. Swift's < was not
+used: it is not localized either and sorts
+ after Zoom. decisions.md records it, the traps.md entry on
+-[NSString compare:] now names the choice, and the claims.md
+row is updated.
+
+2026-12-12: Fix type-aware lint findings in
+TmuxHistoryParser's tests
+
+The closing checks' type-aware lints found five sites in
+ModernTests/TmuxHistoryParserTests.swift from the port
+commit a54c6dc09.  The rtlFound argument gets a marker
+naming what forces the pointer: the parser's BOOL
+out-parameter, kept for TmuxWindowOpener in Objective-C.
+The lone-surrogate test now builds its string by decoding
+little-endian UTF-16 bytes with NSString(data:encoding:),
+which keeps the surrogate and needs no pointer.
+ALTSEM_DEFAULT is converted with UInt32(bitPattern:), and
+the ASCII check compares with a literal.
+
+Swift-Port: TmuxHistoryParser kind=port
+
+2026-12-12: Port TmuxHistoryParser to Swift
+
+The parser that turns a tmux history dump into one buffer of
+screen characters per line, for the one caller,
+-[TmuxWindowOpener dumpHistoryResponse:paneAndAlternate:].
+The file was compiled without ARC in iTerm2Shared; it moves
+to iTerm2SharedARC and is swapped there, so the port is also
+its move to ARC. TmuxWindowOpener.m only loses an import.
+The private line helper becomes a private Swift method;
+nothing names its selector.
+
+Each line is encoded to UTF-8 through NSString, because a
+Swift String's UTF-8 view turns a lone surrogate into U+FFFD
+where NSString gives nil and the line gets no cells. The
+parser's CVector of tokens is converted once to an array and
+the vector's references are released before any token is
+executed; the array keeps the tokens alive until the line
+ends, where the Objective-C released each token after
+executing it. A terminal without a parser gives an empty
+line, as messaging nil did. The shared instance is a static
+let. Each line is still an NSMutableData, since
+-[VT100ScreenMutableState setHistory:] writes right-to-left
+annotations into its bytes.
+
+Bridging: the response is String? (nil gave and gives an
+empty array) and the result [NSData]? (the header was
+unannotated; never nil). Probed through objc_msgSend on an
+earlier revision that split the response through NSString:
+nil, a lone surrogate, CR LF and the rtlFound flag give what
+the Objective-C gave; the lines are NSMutableData. The
+review probed the final Swift split for CR LF and a bridged
+lone surrogate: the same.
+
+Unsafe constructs, all SWIFT-MIGRATION-SHIM, one marker per
+pointer argument line: the rtlFound BOOL pointer, written
+once; putStreamData:length: and addParsedTokensToVector:
+with the CVector functions; StringToScreenChars and
+ConvertCharsToGraphicsCharset writing into a Swift array;
+the NSMutableData made from the line's cells.
+
+Tests: 29, passing against the Objective-C and unchanged
+after the port;
+  16 failed under 11 changes to the Objective-C's three
+  methods, and the lone surrogate test under Swift's UTF-8
+  view in place of NSString's.
+Snapshot: differs only in the removed private helper. CHECK
+AGAINST THE
+  SOURCE: nothing observes or swizzles the class; -init is
+  inherited from NSObject.
+No thread assertion: no shared state; each call makes its
+own terminal.
+
+Swift-Port: TmuxHistoryParser kind=port
+
+2026-12-12: Keep the shell's screen when Find Globally
+closes after a program exits
+
+With vim running, clicking a Find Globally result on the
+main screen switched the session there and recorded that the
+alternate screen had been showing. If vim then exited,
+closing the window switched the session back to the
+alternate screen, where the shell's output was then drawn.
+The same happened if the user clicked vim's old result after
+it exited. The session could not tell from its own state,
+because it was already showing the main screen when vim left
+the alternate one.
+
+The terminal's state now remembers when a program, a reset
+or the menu asks for the main or alternate screen, and the
+session forgets this each time Find Globally switches
+screens. Closing the window skips a session whose program
+chose a screen since the last switch, and revealing a result
+drops such a session's out-of-date record before recording a
+new one. This also keeps a program that starts while Find
+Globally shows the alternate screen on its own screen when
+the window closes.
+
+Test: iTermGlobalSearchResultTests, five new tests that
+drive the screen with real escape sequences. Four fail
+before the fix and pass after; the fifth checks that a
+program still running gets its alternate screen back.
+
+Swift-Port:
+2-wrong-behavior-find-globally-can-show-the-alternate-screen-after-its-program-has-exited
+kind=fix
+
+2026-12-12: Clear the lint findings in the trigger test
+files
+
+The type-aware lints of phase0.md section 6, run in the
+closing checks of 2026-12-12, reported 13 findings in the
+characterization tests for ScriptTrigger. All of them are
+cleared. Nothing changes what a test does.
+
+- ScriptTriggerTests: the nine iTermStringLine values made
+by the
+  Objective-C initializer +stringLineWithString:, which
+  Swift sees as implicitly unwrapped, are bound with
+  XCTUnwrap before use, so a nil fails the test instead of
+  trapping.
+- TriggerActionTestSupport: the four implicit pointer
+conversions carry
+  SWIFT-MIGRATION-SHIM markers. Trigger takes the captured
+  ranges as a C array and reports a stop through a BOOL
+  pointer; ScreenCharSetDWC_RIGHT, an inline function in
+  ScreenChar.h, takes its cell by pointer; and
+  iTermStringLine reads its cells from a C pointer. Each is
+  the app's unported code, so none can become a Swift value
+  on the test's side.
+
+After this change, swift_lints.py --staged and
+swift_ast_lints.py --staged are clean, and the twelve test
+classes that use TriggerActionTestSupport pass.
+
+Swift-Port: lint-findings-2026-12-12 kind=fix
+
+2026-12-12: Port iTermHotkeyPreferencesModel to Swift
+
+The hotkey window panel's model is now a Swift class with
+the same Objective-C name, selectors, encodings and property
+attributes. The Objective-C header and implementation are
+deleted. The window controller's header names the class with
+@class, and its .m and the settings already import the
+generated Swift header; the bridging header drops its
+import.
+
+The two array properties are each an @objc member typed
+NSArray under the Objective-C name, held strongly as before,
+so that an array a caller sets is the one it reads back, and
+a @nonobjc member with the Swift name and the Swift array
+type that existing Swift code uses.  The generated header
+declares the two array properties as NSArray without an
+element type; every Objective-C use compiles unchanged.
+
+The stored properties keep their defaults (autoHide and
+animate on) and keep the shortcut objects they are given.
+The alternate shortcut dictionaries map each shortcut to its
+dictionaryValue, and from dictionaries make a shortcut each,
+dropping those that make none.  hotKeyAssigned is the
+primary shortcut's isAssigned, modifier activation, or any
+assigned alternate. dictionaryValue writes the same thirteen
+profile keys with the same value types; the two enums and
+the modifier flags go in by raw value, so that they bridge
+as numbers.
+
+Objective-C code that puts anything but shortcuts in
+alternateShortcuts, or anything but dictionaries in
+alternateShortcutDictionaries, stops with it_fatalError; in
+Objective-C the same input raised or crashed where it was
+used. No caller does either.
+
+No thread assertion: the bodies use only the object's own
+state.  No unsafe construct. No behavior change.
+
+Snapshot: compare_runtime_snapshots.sh PASS (exit 0) against
+the Objective-C class after the arc commit; the differences
+are the classified ones (ivar names, attribute order, Swift
+storage), and the two array properties stay strong.
+
+The project file change was made with
+tools/swift_migration/pbxproj_swap.py --m
+sources/Hotkey/iTermHotkeyPreferencesModel.m --h
+sources/Hotkey/iTermHotkeyPreferencesModel.h --swift
+sources/Hotkey/iTermHotkeyPreferencesModel.swift.
+
+Swift-Port: iTermHotkeyPreferencesModel kind=port
+
+2026-12-12: Add characterization tests for ScriptTrigger
+
+Thirteen tests pin the Run Command trigger as it is: its
+runtime name, superclass, title, placeholder and the methods
+it overrides; the stored trigger dictionary round trip; its
+description for a string, a number and no parameter; its
+match types, the regular expression and every event; that
+the command, with backreferences filled in, is run only from
+the callback the trigger schedules, with true returned and
+the stop flag left alone; one runner pool shared by every
+ScriptTrigger, sized by the advanced setting; a number and a
+missing parameter; interpolation from the match alone, and
+with a needed scope that is missing, when nothing runs; that
+the retrospective log gets the command's UTF-16 length and
+never the command, which holds terminal output; that a
+capture goes into the command unquoted; and every match on a
+line through tryString. The shared trigger test session now
+also records the runner pool it is given. Eleven tests were
+seen failing against scratch mutations of the Objective-C;
+the round trip and the no-match test check Trigger's own
+behavior, which no body of this class decides.
+
+Test code only.
+
+Swift-Port: ScriptTrigger kind=test
+
+2026-12-12: Add characterization tests for
+iTermActionsMenuController
+
+Seventeen tests, in Objective-C because iTermActionsModel.h
+is not visible to Swift, that find the class by its runtime
+name and drive it as nib loading and the actions model do:
+the superclass and the type encoding of -awakeFromNib; that
+after -awakeFromNib the controller follows the model's
+changes; the outlet set and read by its nib key "_menu" and
+held strongly; the real main menu's Edit > Actions submenu
+following the model; -awakeFromNib filling and clearing the
+submenu; insertion at the end and in the middle, edit in
+place, deletion from the highest index down, moves in both
+directions, full replacement, and notifications posted
+directly; and a controller with no outlet or no submenu
+ignoring every change.
+
+Items built by a reload carry -applyAction:, no target and
+no key equivalent; items made by an insertion or a move have
+no action. The nil action is a bug, filed separately; the
+tests mark where a fix changes them. Eight mutations of the
+Objective-C, one per method, were each caught.
+
+Every notification a test posts matches the model: before
+posting, the test changes the model's list without a
+notification of its own, so other live subscribers, such as
+an actions table left by another test class, never see a row
+the model does not have.
+
+Swift-Port: iTermActionsMenuController kind=test
+
+2026-12-12: Port iTermAppHotKeyProvider to Swift
+
+The provider that registers the global hotkey from the Keys
+settings is now a Swift class with the same runtime name,
+selectors and Swift names. The reserved KeysHotkeyPage.swift
+calls iTermAppHotKeyProvider.sharedInstance().invalidate(),
+so the class keeps its Swift name and a sharedInstance()
+class method over a private static let, which is lazy and
+thread-safe as dispatch_once was. The static let always
+holds this class, where dispatch_once created an instance of
+the first receiver: no subclass exists in either language,
+Objective-C cannot subclass a Swift class, and a required
+initializer, which creating the receiver's class would need,
+could not be private. The method is @discardableResult
+because the application delegate calls it at launch only to
+create the instance.
+
+-init stays private and still calls invalidate(), which is
+what registers the stored hotkey at launch. invalidate()
+removes the old app hotkey, then either clears it or builds
+a new one from the four settings, read through
+iTermPreferences as before. The three integer conversions
+use it_narrow, which converts as the C did and reports an
+out-of-range value from user defaults in beta builds. The
+characters come from String(format: "%C"), which wraps
+Foundation's NSString, so a lone UTF-16 surrogate stays one
+code unit. A main-thread beta assertion in invalidate()
+documents what its body needs: it changes the hotkey
+controller's unsynchronized list and registers Carbon
+hotkeys. The two messages to the hotkey controller's shared
+instance use optional chaining, as Objective-C messaged a
+nil receiver.
+
+The bridging header, iTermApplicationDelegate.m and the
+reserved KeysPreferencesViewController.m lose only their
+import of the deleted header; the last is touched only for
+that, as reserved.md allows. No behavior change; the 14
+characterization tests pass unchanged.
+
+Snapshot: the comparison fails only on -dealloc, which the
+arc commit already removed; the before snapshot predates it.
+Every other difference is expected for a move to Swift or
+was checked against the source.
+
+Swift-Port: iTermAppHotKeyProvider kind=port
+
+2026-12-12: Move iTermHotkeyPreferencesModel.m to ARC
+
+Compile iTermHotkeyPreferencesModel.m in iTerm2SharedARC
+instead of iTerm2Shared, so that its Swift replacement can
+take its place in a target that compiles Swift.
+
+Ownership table: primaryShortcut and alternateShortcuts were
+retain properties with synthesized setters, released in
+-dealloc and nowhere else, so the counting was balanced.
+They become strong, and -dealloc, which only released them,
+is deleted; ARC releases both when the model is freed.
+alternateShortcutDictionaries has no storage. The three
+blocks (mapWithBlock: twice, anyWithBlock: once) run
+synchronously and capture nothing. There is no __block
+variable, no inner pointer, no Core Foundation crossing and
+no self-retain.
+
+Lifetime witnesses: the characterization tests
+testModelKeepsItsShortcutsAlive and
+testModelAndItsShortcutsAreFreedWithTheLastReference pass
+before and after, so the model keeps its shortcuts for as
+long as it lives and frees them, and itself, with its last
+reference.
+
+The project file change was made with
+tools/swift_migration/pbxproj_swap.py --m
+sources/Hotkey/iTermHotkeyPreferencesModel.m --from-target
+iTerm2Shared --to-target iTerm2SharedARC.
+
+No behavior change.
+
+Swift-Port: iTermHotkeyPreferencesModel kind=arc
+
+2026-12-12: Add characterization tests for
+iTermStatusBarKnobColorViewController
+
+Eighteen tests pin the class as it is: its runtime name,
+superclass, protocol, encodings (viewDidLoad as its own
+override) and label property attributes; that -init loads
+the xib and connects the label and the color well; what
+viewDidLoad sets on the view and the well, with the color
+space checked against a nib default that differs from both
+spaces the app can choose; the value, which is nil before
+the view loads and for a well with no color, is applied when
+the view loads if set before, is exactly the dictionaryValue
+of a color chosen in the well (a device RGB color, which
+tells dictionaryValue from
+dictionaryValuePreservingColorSpace), round trips, and shows
+black for an empty dictionary; controlOffset; the layout
+done by setDescription:placeholder: and sizeToFit; and a nil
+placeholder, as the setup controller passes for built-in
+knobs. The tests reach the class by its runtime name and
+selectors, so they run unchanged against a Swift port. Each
+was seen failing against a scratch mutation of the
+Objective-C, except the runtime interface and nib connection
+checks, which no wrong-value edit of a body reaches.
+
+Test code only.
+
+Swift-Port: iTermStatusBarKnobColorViewController kind=test
+
+2026-12-12: Make three integer conversions explicit in
+iTermAppHotKeyProvider
+
+-invalidate stored three int results of +[iTermPreferences
+intForKey:] in wider or unsigned variables: the modifiers in
+NSEventModifierFlags and the key code in NSUInteger (sign
+changes), and the character in unichar (narrowing). Each now
+has the cast the compiler already applied. The file imports
+iTermStrictWarnings.h last and compiles clean under the
+strict set.
+
+Evidence: the file compiled to assembly with its build
+command (arm64, Development, the test plan's address
+sanitizer variant), without debug information or coverage
+instrumentation, is identical before and after. With
+coverage instrumentation only the coverage mapping differs,
+because the added import moves the lines below it.
+
+Swift-Port: iTermAppHotKeyProvider kind=explicit
+
+2026-12-12: Compile iTermAppHotKeyProvider.m with ARC
+
+The global hotkey's provider moves from iTerm2Shared to
+iTerm2SharedARC, so that its Swift replacement can take its
+place in a target that compiles Swift. Its manual memory
+management goes:
+
+- the private appHotKey property is strong instead of
+retain; - -dealloc, which only released the app hotkey, is
+deleted, because
+  ARC now releases the ivar when a provider is freed;
+- the shortcut and the new app hotkey are no longer
+autoreleased. The
+  shortcut is kept by the array the app hotkey holds, and
+  the app hotkey by the property and the hotkey controller,
+  so both live as long as before; neither is reached through
+  an inner pointer.
+
+The ownership was balanced: the alloc was balanced by the
+autorelease, the setter's retain by its release of the old
+value on replacement or by -dealloc. No block, __block
+variable or Core Foundation object is involved.
+
+The lifetime witness, testDisabledAppHotKeyIsDeallocated,
+and the other 13 characterization tests pass unchanged.
+
+Swift-Port: iTermAppHotKeyProvider kind=arc
+
+2026-12-12: Annotate iTermAppHotKeyProvider.h for
+nullability
+
+Replace or delete the null_unspecified annotations in
+iTermAppHotKeyProvider.h that the port needs. The rules (O4,
+O5 and the outward default) are those of nullability.md
+section 5. The interface snapshot changes exactly at these
+positions.
+
+Claims:
+
+appHotKey get   nullable  O-default  nil until enabled;
+-invalidate sets it to nil when the hotkey is off
+sharedInstance  nonnull   O4         dispatch_once singleton
+whose -init qualifies by O5 -init           unchanged
+unavailable; the port deletes the header, so no claim is
+needed
+
+-init qualifies by O5: it has no return nil, and its super
+initializer is plain -[NSObject init].
+
+Counter-evidence for the nonnull claim: none. No caller
+tests the shared instance for nil; the Objective-C callers
+message it, and the Swift callers (KeysHotkeyPage.swift and
+the unit's tests) call invalidate() on it or assign it to a
+non-optional constant.
+
+The only Swift readers of appHotKey are the unit's tests,
+which already treat it as optional (XCTUnwrap, XCTAssertNil,
+optional chaining), so no Swift code changes. No behavior
+change.
+
+Swift-Port: iTermAppHotKeyProvider kind=annotate
+
+2026-12-12: Mark every pointer in iTermAppHotKeyProvider.h
+as null_unspecified
+
+iTermAppHotKeyProvider.h had no nullability annotations.
+Wrap it in NS_ASSUME_NONNULL and mark all three pointer
+positions (the appHotKey property, the result of
++sharedInstance and the result of the unavailable -init)
+explicitly null_unspecified, so that the header claims
+nothing new and every later nonnull claim is a visible
+deletion. Swift sees exactly what it saw before: the
+interface snapshot of this tree is identical to the one
+before it.
+
+Swift-Port: iTermAppHotKeyProvider kind=annotate
+
+2026-12-12: Annotate iTermHotkeyPreferencesModel.h for
+nullability
+
+Replace or delete each null_unspecified in
+iTermHotkeyPreferencesModel.h with a claim. The rules (O1,
+I1 and the outward default) are those of nullability.md
+section 5. The interface snapshot changes exactly at these
+positions.
+
+Claims:
+
+primaryShortcut get                nullable  O-default  nil
+until set; the panel sets it to nil when a recording is
+cleared primaryShortcut set                nullable  I1
+only stored; hotKeyAssigned and dictionaryValue only message
+it alternateShortcuts get             nullable  O-default
+nil until set, and set to nil from nil dictionaries
+alternateShortcuts set             nullable  I1         only
+stored; readers only message it
+alternateShortcutDictionaries get  nullable  O-default
+mapWithBlock: sent to alternateShortcuts, nil when they are
+nil alternateShortcutDictionaries set  nullable  I1
+only messaged (mapWithBlock:), and nil stores nil shortcuts
+dictionaryValue                    nonnull   O1         a
+dictionary literal on its only return path
+
+Counter-evidence for the nonnull claim:
+AdditionalHotkeyDeadKeyTests passes dictionaryValue to
+XCTUnwrap. The check is dead, since the method returns a
+literal, and XCTUnwrap of a non-optional compiles without a
+warning, so the test is unchanged. No other caller tests it
+for nil.
+
+Every Swift use of the three properties that became optional
+already treated them as optional (optional chaining, guard
+let, ?? [], or assignment), and the for-in loops over
+dictionaryValue read it as a dictionary, so no Swift code
+changes. No behavior change.
+
+Swift-Port: iTermHotkeyPreferencesModel kind=annotate
+
+2026-12-12: Mark every pointer in
+iTermHotkeyPreferencesModel.h as null_unspecified
+
+iTermHotkeyPreferencesModel.h had no nullability
+annotations. Wrap it in NS_ASSUME_NONNULL and mark all four
+pointer positions (the properties primaryShortcut,
+alternateShortcuts, alternateShortcutDictionaries and
+dictionaryValue) explicitly null_unspecified, so that the
+header claims nothing new and every later nonnull claim is a
+visible deletion. Swift sees exactly what it saw before: the
+interface snapshot of this tree is identical to the one
+before it.
+
+Swift-Port: iTermHotkeyPreferencesModel kind=annotate
+
+2026-12-12: Add characterization tests for
+iTermAppHotKeyProvider
+
+Fourteen tests call the class by the Swift names that the
+Settings window's Swift code uses, and check its selectors,
+type encodings and property attributes through the runtime:
+one shared instance; creating a provider registers the
+stored hotkey, which the app delegate relies on at launch; a
+disabled hotkey leaves no app hotkey; an enabled one builds
+a single shortcut from the stored key code, modifiers and
+character, with no modifier activation; the app hotkey is
+registered with the hotkey controller, which recognizes its
+key press and becomes its delegate, and is removed again
+when disabled or replaced; a disabled app hotkey is freed;
+and the stored character becomes a one-unit string for
+U+00E9, U+0000, U+FFFF and a lone high surrogate, which is
+read as an NSString so that Swift's String cannot repair it.
+
+The tests save the four hotkey settings and restore them
+afterwards.
+
+Test code only.
+
+Swift-Port: iTermAppHotKeyProvider kind=test
+
+2026-12-12: Add characterization tests for
+iTermHotkeyPreferencesModel
+
+Twenty-one tests pin the class as it is: its runtime name,
+superclass, encodings and property attributes; its initial
+values; that it keeps the shortcut objects it is given
+rather than copies, keeps them alive, and releases them when
+it is freed; hotKeyAssigned from each part of the primary
+shortcut, modifier activation and each alternate condition;
+the alternate shortcut dictionaries both ways, in order,
+with empty dictionaries dropped, an empty list and nil; and
+dictionaryValue, which callers store in the profile, as
+literals for a new and a filled model, with Has Hotkey
+following hotKeyAssigned when there is no primary shortcut,
+empty strings for missing characters, the shortcut's
+reported modifier flags, and its boolean and unsigned number
+types. The tests use the class's Swift names, so they run
+unchanged against a Swift port. Each test but the superclass
+check was seen failing against a scratch mutation of the
+Objective-C.
+
+Test code only.
+
+Swift-Port: iTermHotkeyPreferencesModel kind=test
+
+2026-12-12: Port iTermTouchbarMappings to Swift
+
+The class methods that keep the global Touch Bar map
+("touchbar:<uuid>" to key binding action dictionaries) in
+memory and in the user defaults key "GlobalTouchBarMap", and
+sort its items by label for the Touch Bar and the Keys
+settings.
+
+The map stays an NSDictionary. The Objective-C selectors for
+the getter, the setter and the sort take or return
+NSDictionary (Swift names objcGlobalTouchBarMap() and
+objcSetGlobalTouchBarMap(_:)), so items with equal labels
+keep the order of -allKeys, which is the same on every
+launch; a Swift dictionary's key order is not. The Swift
+names that the reserved KeyBindingsPages.swift calls are
+@nonobjc methods taking and returning Swift dictionaries,
+and that file compiles unchanged. Remove works on
+NSDictionary throughout. Labels are compared with -[NSString
+compare:], because Swift's < and String.compare(_:) put
+"diter" after "Fermer".
+
+Path: full. Reserved files touched only to drop the deleted
+header's import: KeysPreferencesViewController.m and
+ProfilesKeysPreferencesViewController.m (reserved.md allows
+this).
+
+Behavior differences: - A "GlobalTouchBarMap" value that is
+not a dictionary (only a
+  hand-edited preference) was returned as is, and callers
+  then raised; now the bundled default (absent, so an empty
+  map) is used.
+- Swift imports iTermKeyBindingAction's dictionaryValue as a
+Swift
+  dictionary, so on every call the update helper stores a
+  copy of the action's dictionary, not the same object, and
+  that copy's key order may differ. Nothing reads that order
+  or the object's identity.
+
+Main-thread beta assertions in the getter and the setter:
+every caller is AppKit Touch Bar code or a settings action
+on the main thread, and both touch the unsynchronized static
+map.
+
+Tests: 18 characterization tests, unchanged, pass against
+the Swift.  Snapshot: the comparison exits 1 only for the
+private +loadGlobalTouchBarMap, now private in Swift;
+nothing names its selector. CHECK AGAINST THE SOURCE:
+nothing observes or swizzles the class, and -init is
+inherited from NSObject. Lints: swift_lints and
+swift_ast_lints clean.
+
+Swift-Port: iTermTouchbarMappings kind=port
+
+2026-12-12: Make two nullability conversions explicit in
+iTermTouchbarMappings
+
+The sort's comparator passed dict[key] (NSDictionary *
+_Nullable, from the generic subscript) to +withDictionary:,
+which is nonnull. The keys come from the dictionary's own
+-allKeys, so the value exists; the two calls now cast to
+NSDictionary * _Nonnull, which is what the compiler already
+did. The file imports iTermStrictWarnings.h last, the first
+file in sources/ to do so, and compiles clean under the
+strict set.
+
+Evidence: the file compiled to assembly with its captured
+build command (arm64, Development, no sanitizer), without
+debug information or coverage instrumentation, is identical
+before and after. With coverage instrumentation only the
+coverage mapping differs: the regions below the new lines
+start later, and the two functions holding the new comment
+gain a skipped region for it.
+
+Swift-Port: iTermTouchbarMappings kind=explicit
+
+2026-12-12: Port iTermServiceProvider to Swift
+
+The application's services provider: New iTerm2 Tab Here and
+New iTerm2 Window Here in the Services menu send it
+-openTab:userData:error: and -openWindow:userData:error:, by
+the NSServices entries of Info.plist, and it opens a session
+in each directory on the pasteboard, or for a file, in the
+folder that holds it.
+
+Path: full (dossier units/iTermServiceProvider.md). The
+class keeps its runtime name and both service selectors with
+their encoding. The two private helpers become private Swift
+methods; nothing names their selectors.
+
+- The pasteboard is NSPasteboard?, the safe direction; nil
+opens
+  nothing, as before.
+- The existence check still uses FileManager's isDirectory
+  out-parameter, which follows symbolic links; URL resource
+  values do not. Both remaining pointer uses carry
+  SWIFT-MIGRATION-UNSAFE(system): the NSError ** parameter,
+  which AppKit's Services dispatch dictates (not an
+  override), and the &isDirectory out-parameter.
+- The new tab's profile is built with Swift dictionary
+assignment in
+  place of -dictionaryBySettingObject:forKey:, which set the
+  same keys on a mutable copy.
+- Main-thread beta assertions in both service methods:
+AppKit may call
+  them by selector, but their bodies create windows and tabs
+  through iTermSessionLauncher, which is AppKit work, and
+  the tab service also reads iTermController's current
+  window.
+
+Tests: the 22 characterization tests pass unchanged against
+the port.  Snapshot: see the report.
+
+Swift-Port: iTermServiceProvider kind=port
+
+2026-12-12: Let the launcher's makeSession completion take a
+nil session
+
++[iTermSessionLauncher launchBookmark:...makeSession:...]
+declared the session of the completion block it hands to
+makeSession as nonnull.  The launcher's makeSession property
+already declares that same parameter nullable, and the class
+method gives makeSession exactly the block the property's
+users get.
+
++[iTermSessionLauncher launchBookmark:...] completion's
+session
+  nullable  I1  makeSessionByBlockWithProfile: forwards it
+  to the
+	    launch's completion, which tests it for nil
+	    (closing an empty window), stores it in the
+	    nullable session property and passes it to the
+	    nullable didCreateSession block
+
+A nil really arrives: -[PseudoTerminal
+createTabWithProfile:...] can return nil, and
+-asyncCreateTabWithProfile: passes that result to its
+didMakeSession block, which the services provider forwards
+to this completion. The Swift port of the provider needs the
+parameter optional to forward it. Swift callers that pass a
+session still compile; no Objective-C changes meaning.
+
+Swift-Port: iTermServiceProvider kind=annotate
+
+2026-12-12: Compile iTermServiceProvider.m with ARC
+
+The services provider moves from iTerm2Shared to
+iTerm2SharedARC, so that its Swift replacement can take its
+place in a target that compiles Swift. Its one manual memory
+management call goes: the makeSession block kept the new
+window controller alive with retain and autorelease until
+the method returned it, and under ARC the __block variable
+that holds it is strong and does the same. The launcher
+holds the block and the window controller does not hold the
+launcher, so no cycle forms.
+
+The class has no instance variables, properties or -dealloc.
+Its lifetime witness, testProviderIsDeallocatedAfterUse, and
+the other 21 characterization tests pass unchanged.
+
+Swift-Port: iTermServiceProvider kind=arc
+
+2026-12-12: Port iTermCachingFileManager to Swift
+
+Semantic history asks this NSFileManager subclass whether
+candidate paths exist. It remembers each answer of
+-fileExistsAtPath: for ten seconds of time since boot, in an
+NSCache of up to 1000 entries; every other method, including
+the variant that also reports whether the path is a
+directory, still asks the file system.
+
+Path: full. Preparation: none (annotated header, ARC, no
+dynamic dispatch, no C++, no strict-set warning).
+
+The shared instance is made by whichever class receives
++cachingFileManager first, as [[self alloc] init] in
+dispatch_once did, so a static let, which cannot depend on
+the receiver, would not do: a static NSLock guards an
+optional static instance made with self.init() (a required
+init). The method returns iTermCachingFileManager rather
+than Self, so a later subclass receiver gets the existing
+instance without a cast. The private entry class becomes a
+private Swift class with constants, so it leaves the
+runtime. The expiry still reads +[NSDate it_timeSinceBoot].
+A nil path from Objective-C arrives as the empty string,
+which also does not exist. No thread assertion: any holder
+of a file manager may send the selector from any thread, and
+NSCache needs no lock.
+
+iTermSemanticHistoryController.m drops the import of the
+deleted header; it already imports iTerm2SharedARC-Swift.h.
+
+Swift-Port: iTermCachingFileManager kind=port
+
+2026-12-12: Port iTermSetCurrentTerminalHelper to Swift
+
+iTermController uses the helper to make a terminal current.
+It forwards the call to its weak delegate at once, except
+for a restoring terminal whose window is miniaturized while
+the Dock's "minimize-to-application" setting is on. That
+call is retried on each later turn of the main queue until
+it can be forwarded, the terminal or the helper is gone, or
+a newer call has been made (issue 6748).
+
+Path: full. Preparation: none (ARC already, no C++, no
+dynamic dispatch; the one strict-set warning, a weak
+variable read twice in the retry block, is resolved by the
+port's single read).
+
+The delegate protocol is declared in Swift with its runtime
+name, and its method takes an optional PseudoTerminal,
+because nil is forwarded.  setCurrentTerminal: takes an
+optional too. The Dock's preferences are read through
+UserDefaults(suiteName: "com.apple.dock"), made once per
+process by a private static let, and only when a terminal is
+restoring with a miniaturized window. The retry captures the
+helper and the terminal weakly and forwards to the delegate
+the helper has when it runs. The four private methods become
+private Swift; the census found no reference to them outside
+the class.
+
+The main-thread assertions in setCurrentTerminal: and in the
+method the retry calls: every caller (PseudoTerminal,
+PTYSession, the AppleScript select command and
+iTermController) is on the main thread, and the body depends
+on it: the generation counter is not synchronized and the
+delegate makes the window key.
+
+iTermController.m drops the import of the deleted header; it
+already imports iTerm2SharedARC-Swift.h.
+
+Tests: the 20 characterization tests pass unchanged and none
+is skipped.
+
+Snapshot: the comparison exits 1 only for the four removed
+private helpers, now private in Swift; nothing names their
+selectors. CHECK AGAINST THE SOURCE: the delegate is
+declared weak; nothing observes, swizzles or names the
+instance variables; -init is inherited from NSObject, not a
+trapping stub (the tests and iTermController call it).
+
+Swift-Port: iTermSetCurrentTerminalHelper kind=port
+
+2026-12-12: Add characterization tests for
+iTermCachingFileManager
+
+Eighteen tests pin the class as it is: its runtime
+interface, the shared instance (also when a subclass asks
+after it was made), cached answers for present and absent
+paths, the 1000-answer limit, separate caches per instance,
+the path string as the key, the uncached isDirectory
+variant, a category's send reaching the cache, a nil path,
+and concurrent queries. The tests replace +[NSDate
+it_timeSinceBoot] on the main thread, so the ten-second
+expiry is pinned exactly on both sides (an answer is good
+until the last instant before ten seconds after it was
+found, and using it does not extend it) without waiting.
+Each test but the superclass check was seen failing against
+a scratch mutation of the Objective-C.
+
+Test code only.
+
+Swift-Port: iTermCachingFileManager kind=test
+
+2026-12-12: Add characterization tests for
+iTermTouchbarMappings
+
+Eighteen tests that call the class by the Swift names the
+app's own Swift code uses, and check its selectors and type
+encodings through the runtime: setting the map stores a copy
+in memory and in user defaults; a literal map in the stored
+form round trips; removing an item updates both, and
+removing an absent item still writes the map; the remove and
+update helpers; and sorting by label with -compare:, which
+is case sensitive and puts "diter" before "Fermer", with a
+missing label as the empty string and keys without the
+"touchbar:" prefix left out, and equal labels kept in the
+order of -allKeys, also after a remove.  Each test saves and
+restores the stored value and the map in memory.
+
+Swift-Port: iTermTouchbarMappings kind=test
+
+2026-12-12: Add characterization tests for
+iTermServiceProvider
+
+The tests call the two service methods through the
+Objective-C runtime, as AppKit does, and pin the runtime
+interface, the Info.plist messages, deallocation after use,
+the inputs that open nothing (a nil pasteboard among them),
+and for each opened directory the launch arguments, the
+window it goes to and the profile the new tab gets,
+including the escaped working directory, symbolic links to
+directories and files, broken links, and the report of the
+new session back to the launcher.
+
+Opening a directory starts a shell, so each test replaces
+the session launcher's full launch method and
+-[iTermController currentTerminal] through the runtime and
+restores them afterwards. Thirteen mutations of the
+Objective-C were each caught by the assertion meant for
+them.
+
+Swift-Port: iTermServiceProvider kind=test
+
+2026-12-12: Add characterization tests for
+iTermSetCurrentTerminalHelper
+
+Twenty tests pin the helper through the Objective-C runtime,
+so they run unchanged against a Swift class with the same
+runtime name: the class, its encodings, the weak delegate
+property, the delegate protocol, iTermController's adoption
+of it, and forwarding at once for a nil terminal, a terminal
+that is not restoring, a window that is not miniaturized, no
+window, and the Dock setting off.
+
+They also pin the deferral of a restoring, miniaturized
+window while the Dock's "minimize-to-application" setting is
+on: no forwarding while the window stays miniaturized, one
+forwarding after it is restored, cancellation by a newer
+call, nothing after the terminal or the helper is released,
+and forwarding to the delegate the helper has when the retry
+runs. The setting is set in the test process's registration
+domain, which is never written to disk; a test skips where a
+stored value overrides it.
+
+Test code only.
+
+Swift-Port: iTermSetCurrentTerminalHelper kind=test
+
+2026-12-11: Declare nil where the terminal's context menu
+already accepts it
+
+The gate's nullability run of 2026-12-11 (evening) reported
+seven places where nil crossed a nonnull declaration. All
+come from BidiVisualCoordinateBugTests, a recent test and
+the first to open the terminal's context menu. Every caller
+of the six declarations involved already handles nil, so nil
+is legitimate: the declarations now say nullable, and two
+places stop passing nil to Foundation. No behavior changes
+in the app.
+
+- -[NSString(ContextMenu) helpfulSynonyms] returns nil when
+no synonym
+  applies. Its Objective-C caller counts and enumerates the
+  result, both of which treat nil as empty. The property is
+  now nullable, and its one Swift caller, in
+  iTermBrowserContextMenuHelper, iterates `helpfulSynonyms
+  ?? []`, the empty array the bridge gave it before.
+- -urlActionHelperSmartSelectionRules: and
+  -contextMenuSmartSelectionRules: return the text view's
+  rules, nil until a profile sets them. iTermURLActionHelper
+  passes them on to iTermURLActionFactory and to
+  -smartSelectionAt:withRules:, whose rules are already
+  nullable; the context menu helper replaces nil with the
+  default rules. Both returns are now nullable.
+- -contextMenu:markOnLine:,
+-contextMenuCommandWithOutputAtLine: and
+  -contextMenuFoldAtLine: return nil when no mark is on the
+  line, and every caller tests the mark before using it. All
+  three returns are now nullable.
+- -contextMenu:canQuickLookURL: receives nil when the
+selected text
+  does not parse as a URL, and sent -containsObject: the
+  URL's nil scheme. The parameter is now nullable, and the
+  implementation answers NO for a nil scheme, the answer
+  -containsObject: gave.  -urlToQuickLookForURLAction: had
+  the same pattern for a link's URL, unreported because no
+  test reaches it; both now ask one private helper,
+  -urlHasQuickLookableScheme:, which gives the same answers.
+
+The headers already had NS_ASSUME_NONNULL, so these are
+claims in the safe direction for returns, and the one
+parameter now admits the nil it already received. No Swift
+class conforms to either protocol.
+
+BidiVisualCoordinateBugTests failed the nullability run
+before this change and passes it after (Verdict: PASS), with
+BidiURLDividerTests, WebQuickLookDeclinedLinkTests,
+TextViewEventsNullabilityTests and ContextMenuProviderTests.
+
+Swift-Port: context-menu-nullability-reports-2026-12-11
+kind=fix
+
 2026-12-11: Keep the Unix-domain socket path as Swift bytes,
 not a C string
 
