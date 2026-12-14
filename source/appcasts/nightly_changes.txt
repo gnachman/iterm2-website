@@ -1,3 +1,458 @@
+2026-12-13: Release the synthetic session after each screen
+frame test
+
+2026-12-13: Record the migration work of 2026-12-13
+
+The night of 2026-12-13:
+
+The six units landed on 2026-12-12 leave claims.md: their
+closing checks passed. Decisions on parallel bug authors and
+on no ports after the fixes, and bugs.md entries for a
+thread sanitizer runtime deadlock and three tool notes.
+
+The owner's answers of 2026-12-13 on the night's report:
+
+- Bugs in bugs/ are fixed in parallel. The owner: You should
+  definitely fix bugs in parallel. Try to pick bugs that
+  will not touch the same code. Bugs are still chosen in
+  file-name order (severity order), up to the night's number
+  of authors at once, on bugs whose fixes will not touch the
+  same code. Each fix keeps its own commit, review and gate,
+  and reviewed fixes waiting together are gated as one
+  batch. This replaces one at a time in file-name order in
+  README.md, orchestration.md, the skill and the night
+  prompt, and settles the night's open decisions.md row.
+  test_nightly_start.py pins the new prompt wording.
+- What the retrospective log may hold is a judgment about
+what the
+  text is, not a blanket rule over a folder. The owner: Not
+  all settings are confidential. Use judgment when it comes
+  to deciding what can be logged. The two Settings controls
+  that log their bound expression stay as they are.
+  README.md section 7 now states the rule; owner-queue Q37
+  item 7 is settled.
+- Every test a fix or improve commit adds is seen failing.
+The owner:
+  Since you're using test-driven development, you should
+  always have a failing test that is fixed by the change. A
+  guard test the fix cannot make fail is shown failing by a
+  named mutation; a test whose fault only a sanitizer
+  detects gets one targeted run of that test in that
+  sanitizer mode, with the fix undone and then with it,
+  never a suite: the orchestrator's narrow exception to the
+  2026-12-10 rule (README.md section 5 gate step 4, the
+  night prompt). A test never seen failing is now a blocking
+  finding (README.md section 5, workflow.md section 1, the
+  author and reviewer definitions; the night prompt asks for
+  every test seen failing). Port characterization tests keep
+  lifecycle.md's rules; that scope is the orchestrator's
+  reading.
+- Fixes that share only docs/notes-3.7.txt are authored in
+parallel but
+  collected one after another (README.md section 5, the
+  night prompt).
+
+Record closing check results and run the closing checks
+unattended
+
+The owner, 2026-12-13, on a night spent mostly on set-up and
+closing checks: Do all six. Three of the six proposals need
+to know which checks already passed on which code, and a way
+to run the checks with no agent. Last night repeated 1 h 50
+min of checks a day session had already passed, because the
+only record was prose in claims.md, and the orchestrator
+then spent nearly three hours running the session's closing
+checks step by step.
+
+closing_ledger.py keeps one append-only JSON-lines ledger
+outside every checkout
+(~/.local/state/iterm2-swift-migration/), shared by the
+owner's checkout, the nightly clone and their lanes. A
+record names the check, the commit, its tree and a code
+fingerprint: the hash of the tree without the documents (.md
+and .txt under docs/ and .claude/, but not the three
+documents qualify_unit.py and the tests read). A tree-wide
+check that passed counts for any commit with the same code,
+in any checkout. "status" says which closing checks passed
+for HEAD, which commits are owed and whether anything
+failed; "baseline-on-record" tells a night whether a plain
+whole suite already passed on its code; "record" adds a
+check run by hand, with its log as evidence.
+
+closing_checks.py runs the closing checks of lifecycle.md
+section 5 in order through the build queue: the combined
+run, the thread run, the x86_64 build, the code database
+refresh and, after a refresh that passed, the lints of every
+port commit that owes them, as phase0.md section 6 says
+(swift_lints and swift_ast_lints, with the warning survey
+and the Swift interface check as information; fix and other
+commits are not linted). It skips what the ledger shows
+passed on the same code, runs a stalled suite again once,
+records every result, stops at a deadline or a signal
+leaving no job behind, and writes a result file in
+tmp/closing-checks/ with the reports outside the baselines,
+so the next session can attribute a failure without running
+the checks again.
+
+The x86_64 build starts from nothing each time (SYMROOT and
+OBJROOT in a directory removed first), since xcodebuild
+prints a warning only for a file it compiles. After it
+passes, the ported classes' type encodings are read with
+otool -ov and kept in the result for a person to read. By
+hand, a per-commit lint can only be waived, with a note; the
+tree-wide checks and the lint ranges are recorded only by
+the runner (closing_checks.py --only CHECK), and a by-hand
+whole suite record must name its checkout's HEAD in a clean
+checkout. warning_survey.py run gains --file, an exact path,
+which the runner uses so that Foo.m does not also survey
+Foo.mm.
+
+Every kind=port commit on HEAD's line authored since
+2026-12-13 (when the ledger began; within the newest 2000
+commits) owes its own passing or waived lint results,
+matched by hash or patch-id, so a rebase or reword keeps
+them and a push forgives nothing. A port reverted later owes
+no lint, and a lint the runner could not complete is owed,
+as status says. After an incomplete swift_ast_lints the
+rerun covers only the port's migration files.
+
+Tests: tools/swift_migration/tests/test_closing_ledger.py
+and test_closing_checks.py, with stub commands; nothing
+heavy runs; and a test of the warning survey's unit
+selection.
+
+Move the closing checks out of the night session, and read
+their ledger
+
+The owner, on 2026-12-13: It seems to me that you spend most
+of the night doing set up housekeeping and tear down rather
+than actual work.  how could this be improved; on the six
+proposals: Do all six.
+
+nightly_start.sh now runs the clone's closing_checks.py
+itself once the session has ended and the owner-refs and
+clone checks are done, still holding its lock, under
+deadline_run.py, until NIGHTLY_CLOSING_DEADLINE (default
+11:00, validated like the other settings). It logs the
+runner's exit status, the result file and one line per
+check. It skips the checks after a session that never
+started working, after a signal, when the clone's layout
+check fails, and on a tree with a staged or changed tracked
+file, and says how to run them later. The night's exit
+status stays the session's. The command that stops a night
+in progress stops the checks too: the signal goes to the
+runner's pid only, never its process group, even one that
+arrives just before the runner starts. The runner gets the
+session's git and gh guards and none of its credentials.
+The dry run prints the runner's own --dry-run.
+NIGHTLY_CLOSING_RESERVE and the prompt's time to start the
+checks are gone.
+
+The prompt and the documents now say: run no closing check
+in the session; at the start of every session read
+closing_ledger.py status and the last result, clear the
+pending states a pass covers, and fix or revert a failure
+first; run the starting baseline only when
+baseline-on-record exits 1, and never record it by hand;
+every port commit since 2026-12-13 owes its own lints, which
+the runner finds; hold a lone reviewed unit up to 20 minutes
+for a unit already in review or being collected; the first
+database refresh starts at once on every night, fixes or
+not, and after a non-port commit --db-base either answers or
+refuses a unit, so ports may start while fixes are in
+flight, bugs keeping first claim on authors; a day session
+runs the checks in the background and waits with
+suite_guard.py wait; a lint failure shown to be a tool
+defect is waived in the ledger; start no unit that cannot be
+committed by the clean stop; bring the bug files up to date
+at the session's end, before its report. decisions.md
+records the six changes and what stays unchanged.
+
+Ten new tests in ClosingChecksTest (one of them pins that a
+signal reaches the runner and not a child in its process
+group) and seven prompt tests changed to the new rules; each
+was seen failing, on the previous script or by a named
+mutation, and the whole test file passes (148 tests).
+
+2026-12-13: Settle the tests of last night's four fixes that
+were never seen failing
+
+Four bug fixes landed last night with tests that were never
+seen failing. Each such test was run against the production
+line it claims to guard, one line at a time. Those that
+failed for their own reason stay; two that cannot fail are
+removed.
+
+The two AfterClearing tests in SettingsHotkeyRecordingTests
+fail when the lines that -[iTermShortcutInputView clear:]
+gained in the fix are removed: the field shows ^j instead of
+being empty. They stay.
+
+In ProfilesAutomaticSwitchingPageTests, the new Settings
+windows testRemovingANewRuleThatRepeatsAnother stops with
+Index out of range in removeRule() when the guard after
+ending the edit is removed. It stays.
+
+In ColorPresetResetSeparateColorsTests,
+testAddingTheFirstCustomPresetStoresOnlyThatPreset and
+testDeletingAPresetWithNoCustomPresetsStoresAnEmptySet each
+draw a nullability report (invalid-null-argument,
+iTermColorPresets.m lines 123 and 82) when the `?: @{}` at
+their site is removed, and pass the check with it. The copy
+stored the same values with nil, so no plain run can fail
+them; their comments now say that the fault they guard is
+detected only with the nullability check. They stay.
+
+In ClassicAutomaticSwitchingRulesTests,
+testRemovingANewRuleThatRepeatsAnother passes with the fix's
+count guard removed and, separately, with the older bounds
+check removed, since each protects the last row alone. A
+repeated rule on another row takes the same path as the
+emptied rule that
+testRemovingARuleBeingEditedRemovesOnlyThatRule already
+covers. It is removed.
+
+HotKeyWindowSiblingTests.testSameKeysInOppositeOrderMakeSiblings
+passes with the comparison before the fix and, separately,
+with iTermBaseHotKey keeping the order of its shortcuts,
+because any shared key now makes siblings and the order
+never reaches the comparison.
+testOneSharedKeyAmongSeveralMakesSiblings covers the fix. It
+is removed.
+
+The owner, 2026-12-13: Since you're using test-driven
+development, you should always have a failing test that is
+fixed by the change.
+
+Swift-Port: seen-failing kind=fix
+
+2026-12-13: Keep nil out of the custom color presets copy
+when none exist yet
+
+Adding or deleting a custom color preset before any exists
+passed the unset user-defaults value (nil) to
+-[NSMutableDictionary dictionaryWithDictionary:], whose
+argument is nonnull; the closing checks' nullability run
+reported it from
+RetrospectiveLogPrivacyTests.testAddingAColorPresetDoesNotLogItsName,
+a test added by the retrospective log fix. Both methods now
+substitute an empty dictionary, which is what the copy
+produced before, and the dead nil fallback in addColorPreset
+is removed. New tests pin that the first added preset is
+stored alone and that deleting with no presets stores an
+empty set; behavior is unchanged, so they were not seen
+failing.
+
+Swift-Port:
+2-wrong-behavior-paths-and-other-private-text-go-to-the-always-on-retrospective-log
+kind=fix
+
+2026-12-13: Keep commands, names and file contents out of
+the retrospective log in Settings
+
+Redact the remaining RLog sites under sources/Settings/ that
+put a private value into the always-on ring: the computed
+command in ITAddressBookMgr, a dynamic profile's name, the
+contents of a Dynamic Profiles file whose Profiles value is
+not an array, the profiles dictionary on a JSON failure, the
+remote settings URL, and a color preset's name and colors.
+Each still logs the full value when debug logging is on.
+Sites that log only a path stay as they are, marked Not
+private, since the owner ruled on 2026-12-09 that paths are
+not private; that includes the icon file chosen in the open
+panel, which the bug file had listed.
+
+The source scan in RetrospectiveLogPrivacyTests no longer
+skips sources/Settings/: with only the exclusion removed it
+failed on 17 sites, and it passes now. Three new tests cover
+sites whose values the scan cannot recognize by name (the
+custom command, a color preset's name and a Dynamic Profiles
+file's contents); each failed with the value found in the
+ring and passes now. The JSON failure site has no test,
+since the dictionary is made JSON-safe first and the failure
+could not be forced.
+
+This changes only what is logged, not what any setting does,
+so the rule that settings changes are made in both settings
+windows does not apply.  The new Settings window's files
+have no RLog calls.
+
+Swift-Port:
+2-wrong-behavior-paths-and-other-private-text-go-to-the-always-on-retrospective-log
+kind=fix
+
+2026-12-13: Keep hotkey windows together when they share one
+of several hotkeys
+
+Hotkey windows opened by the same key combination are meant
+to stay on the screen together. -[iTermHotKeyController
+siblingWindowControllersOf:] compared the two windows' whole
+lists of key combinations, so a window with F1 and the
+additional hotkey F5 and one with F2 and F5 were not
+siblings: pressing F5 opened both, and moving from one to
+the other hid the first. Two hotkeys are now siblings when
+they have any key combination in common. As the owner
+accepted on 2026-12-12, two such windows also stay together
+when they were opened separately with F1 and F2.
+
+Test: HotKeyWindowSiblingTests.
+testOneSharedKeyAmongSeveralMakesSiblings fails before the
+fix and passes after.
+testSameKeysInOppositeOrderMakeSiblings pins behavior and
+was not seen failing: it passes on both, because
+iTermBaseHotKey already puts its shortcuts through a set,
+which loses the order the profile listed them in.
+
+Not a change to what a setting does, so the rule that
+settings changes are made in both settings windows does not
+apply.
+
+Swift-Port:
+2-wrong-behavior-hotkey-windows-that-share-one-of-several-hotkeys-hide-each-other
+kind=fix
+
+2026-12-13: Keep showing a hotkey in Settings when recording
+is canceled
+
+In Settings > Keys, recording a common keystroke such as
+Option-T over the hotkey for all windows, the Open Quickly
+hotkey or the leader asks for confirmation. Choosing Cancel
+left the field saying Click to Set, although the old hotkey
+was still stored and still worked.
+
+These fields give iTermShortcutInputView only the text of
+the hotkey.  The view saved its shortcut, which was nil,
+when recording started and put it back on Cancel, which also
+cleared the text. The view now saves and restores its text
+along with its shortcut. Clearing the field while it records
+updates what is saved, so canceling a key after clearing
+still leaves the field empty.
+
+The fix is in the shared view, so it covers both windows:
+the classic window's Keys pane, and the new Settings
+window's Keys > Hotkey, Key Bindings leader and a profile's
+hotkey field. Tests drive the real fields of both windows.
+
+Test: SettingsHotkeyRecordingTests; the six KeepsShowing
+tests fail before the fix and pass after; the two
+AfterClearing tests and AdditionalHotkeyRecordingTests cover
+what must stay as it was.
+
+Swift-Port:
+2-wrong-behavior-canceling-a-new-hotkey-blanks-the-settings-field
+kind=fix
+
+2026-12-13: Remove only the chosen profile switching rule in
+both Settings windows
+
+Clicking the remove button while a rule was being edited
+ended the edit first. When the edit left the rule empty or
+repeated another rule, ending it removed that row already,
+and the remove button then removed the row after it. On the
+last row, the new Settings window instead stopped with an
+index out of range.
+
+The new Settings window already checked for this in
+removeRule() (an earlier commit added the guard); this adds
+a test for its crashing case, a new last rule that repeats
+another, seen stopping with the index out of range when that
+guard is reversed. The classic window's
+removeBoundHostOnRow: had the same fault, removing the rule
+below; it now notes the number of rules before ending the
+edit and removes nothing if ending it already removed the
+row. Its test of a rule being edited that is not the last
+was seen failing before the fix. A second classic test, for
+a repeated last rule, guards the last row, which the classic
+bounds check already protected, so it was not a
+failing-first test. Both windows are covered by tests that
+drive their real editors.
+
+The bug file said an untouched empty row crashes; it does
+not, because ending an edit that changed nothing does not
+commit it. The crash needs an edit that the editor rejects.
+
+Swift-Port:
+1-crash-removing-a-profile-switching-rule-while-its-row-is-empty
+kind=fix
+
+2026-12-13: Let a failed launch response decode without a
+file descriptor
+
+When iTermServer can't launch a child (it's out of ptys, or
+it has as many children as it may) it sends a launch
+response with a failure status and no file descriptor. The
+client's parser required a file descriptor in every launch
+response, so it failed to decode the message, dropped the
+connection, and redid the handshake, over and over. Accept a
+missing descriptor when the status is a failure, and close
+one if a server sends it anyway.
+
+2026-12-13: Explain in a tooltip which tmux windows open in
+the attaching window
+
+The Open tmux windows as tabs in the attaching window
+setting only applies to tmux windows that iTerm2 has no
+remembered window for. Windows whose previous iTerm2 window
+is still open go back there. Say so in a tooltip in both
+Settings UIs, with translations. See issue 13289.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-13: Share one Metal command queue among GPU
+renderers
+
+Each iTermMetalDriver made its own MTLCommandQueue, and a
+driver is rebuilt every time a session's GPU renderer is
+turned off and on. When that happened often and old drivers
+were slow to go away, iTerm2 hit the kernel's limit of 512
+command queues per process, kept asking for more, and GPU
+memory ran out for the whole system. Issue 13284.
+
+Drivers now get their queue from
+iTermMetalCommandQueueProvider, which keeps one long-lived
+queue per device, as Apple recommends. Its
+maxCommandBufferCount is raised to 1024 because the default
+of 64 was sized for one driver and could be reached with
+many visible panes; since all drivers encode on one serial
+dispatch queue, blocking there would stall every session.
+This is controlled by the new metalSharedCommandQueue
+advanced setting, on for beta users only for now.
+
+To find what turns the GPU renderer off and on, add
+retrospective logs of the number of live drivers and of each
+change in a tab's decision to use Metal and the reason for
+it.
+
+2026-12-13: Don't let an auto-opened transfer menu hang
+iTerm2
+
+When a download or upload started, iTerm2 pressed its
+Downloads or Uploads menu through accessibility even if
+another app was in front.  That could leave the main thread
+in the menu's tracking loop forever, ignoring all keyboard
+and mouse input (issue 13290).
+
+Press the menu only when iTerm2 is active, no menu-bar menu
+is open, and no earlier press is still being watched. A
+watchdog polls the main menu's highlighted item and ends the
+tracking session if iTerm2 goes inactive or the menu never
+opens within 2 seconds. It stops without touching the menu
+bar once the menu closes or the user opens another menu. The
+macOS 27 title refresh uses the same press checks.
+
+2026-12-13: Read session window geometry once per update
+(#883) 2026-12-13: Make high contrast Tahoe tab titles
+readable and dim them in inactive windows
+
+Dark High Contrast drew non-selected titles dark gray on
+nearly black tabs in the active window once any tab had a
+color, and drew every title white in inactive windows when
+none did. Active titles are now white and inactive ones
+light gray. Light High Contrast drew inactive titles white
+on light tabs; they are now dark gray. Issue 13286.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 2026-12-12: Tell the migration's agents to read rules for
 their purpose
 
