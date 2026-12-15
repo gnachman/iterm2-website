@@ -1,3 +1,1652 @@
+2026-12-14: Keep edge-of-screen windows at their percentage
+size
+
+Since edge-attached windows gained independent width and
+height percentages, fitting a window to its tabs kept the
+size the tabs asked for. A font size change then left a 100%
+wide window narrower than the screen, and a Left or Right of
+Screen window lost height and moved down after closing a
+tab.
+
+Fitting to the tabs now uses a new FrameCanonicalizer sizing
+mode, fitContent: each dimension given as a percentage of
+the screen takes that size, and one given in cells follows
+the tabs. Live resize still preserves the dragged size and
+recomputes the percentage from it.
+
+windowWillResize:toSize: snaps to the cell grid for
+programmatic frame changes too, which trimmed a percentage
+width and left a Right of Screen window short of the
+screen's edge. Percentage dimensions are now snapped only
+while the user drags.
+
+Showing or hiding the toolbelt no longer changes a
+percentage width; the toolbelt takes its space from the
+tabs. Previously the next fit undid the growth and hiding
+the toolbelt then shrank the window below its percentage.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-14: Keep floating edge-of-screen hotkey windows from
+shrinking away from the Dock
+
+Fitting a window to its tabs clamped it to the union of
+every screen's visibleFrame, which leaves out the Dock. A
+floating hotkey window is allowed to cover the Dock, and
+since 13fd574d3 the frame canonicalizer no longer reapplies
+a percentage width when preserving size, so the clamped
+width stuck: a full-width Top or Bottom of Screen hotkey
+window on a display with the Dock at the side shrank by the
+Dock's width and was centered after opening and closing a
+tab, changing the font size, or a program-initiated resize.
+
+For window types the canonicalizer fits to the screen, the
+limit now also covers the window's own screen's usable
+frames, the same ones the canonicalizer lays the window out
+in. It only ever loosens, keeps the union over all screens
+so windows can still span displays (bug 201), and leaves
+normal windows' limit unchanged. The session-initiated
+resize row cap uses the same limit.
+
+Adds the first FrameCanonicalizer tests, which pin down that
+preserving size keeps a dragged width, as live resize relies
+on.
+
+Issue 13253.
+
+2026-12-14: Darken non-selected tab titles in the light
+Tahoe style on macOS 27
+
+The light Tahoe style drew non-selected titles in an active
+window at 181, paler than in an inactive window, and the
+selected title at 75. Terminal.app measures 117 and 39 in
+P3, so use those. Issue 13291.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-14: Expose the session note in a session variable
+
+Add the `note` session variable, which holds the text of the
+session's Session Note and is null when there is none. The
+note model tells its owning session about edits through a
+weak owner rather than NotificationCenter, since -terminate
+removes all observers and Undo Close does not restore them.
+The variable is left out of saved arrangement variables
+because the note is saved under its own key.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-14: Fix typo in selection.py (#885) 2026-12-14: Run
+key bindings on dead keys
+
+A dead key, such as ` on a French layout, makes a keyDown
+with no characters. PTYSession's keyDown: returned before
+looking up key bindings for such an event, even though
+iTermApplication had already claimed it as bound, so the
+keystroke was swallowed and the action never ran. Now a
+bound action runs before the early return.
+
+Every dead key has character 0, so matching a binding by
+character and modifiers alone let a binding on one dead key
+fire for all of them.  A keystroke with no character now
+matches only by keycode.
+
+Fixes #13285
+
+2026-12-14: Record the migration work of the day of
+2026-12-14
+
+Work the whole night, six authors at once, hot paths by
+purpose
+
+The night of 2026-12-14 ran no author from 00:05 to 01:15
+while the starting database refresh ran, ran at most four
+authors at once, ended at 04:46 with the clean stop at
+07:15, and parked two simple units as hot paths. The owner:
+Why did so little work get done? The night prompt, the
+documents, the skill and the agent definitions now say:
+
+Authors start at midnight on every path. While a refresh
+runs, qualify_unit.py gives no answer (--db-base refuses
+while refresh.incomplete exists), so the orchestrator
+qualifies a unit provisionally from its line in
+tmp/classify.txt and qualifies it again by rule 2 after the
+refresh, before collecting it. A unit whose path changes is
+redone on the right path. A commit that changes only
+documents, test files, string catalogs or migration tools
+that do not build the database no longer makes --db-base
+refuse by itself.
+
+A refresh starts as soon as one is needed and nothing is
+staged. The session never ends early for lack of one. The
+documents now give both reasons why no refresh runs while a
+unit is staged: the stamp would record the staged code,
+which --db-base refuses, and a collection or landing during
+the refresh makes it exit 3. While it runs, a finished unit
+is taken as a patch (lane_clone.py collect N >
+tmp/<unit>.patch), its lane is released and its reviewer
+works from the patch, so reviews and new authors never wait
+for a refresh. Every night's prompt creates lanes for the
+authors, two reviewers and the gate.
+
+NIGHTLY_MAX_AUTHORS defaults to six, and the documents give
+six. The orchestrator itself checks hot-paths.md and the
+thread conditions before a unit gets an author. A simple
+unit reached once per line is ported with a before-and-after
+timing of the per-line call. Only real work per line, or
+code run per character, cell or token, is deferred.
+
+The orchestrator owns decisions. A subagent's finding that a
+rule forbids going on is a recommendation, and the subagent
+finishes the useful work. Q51 is answered: iTermBijection
+and iTermAnimatedImageInfo leave hot-paths.md. decisions.md
+records each change with its reason.
+
+decisions.md also records the day's readings. iTermBijection
+landed on the light path, because every call is serialized
+by its caller's lock and the port changes nothing about
+that. MovingAverage takes the light path, because each
+instance stays in one serial context for its whole life.
+lifecycle.md section 3 names both readings beside One serial
+dispatch queue is not one known thread. iTermSocketAddress's
+preparation and its dead-code deletion are both kind
+improve.  claims.md follows.
+
+The two closing-deadline tests in test_nightly_start.py no
+longer depend on the wall clock. One failed when it ran at
+10:30, its own fixed deadline. One now picks a deadline six
+hours ahead, and both check the time of day the runner was
+given. Two more tests raced on a loaded machine: the stub
+session now ignores SIGINT from its first line, as Claude
+Code does, and the signal test waits as long as every other
+run of the script.
+
+Let a commit that changes no app source keep the database
+usable
+
+qualify_unit.py --db-base refused whenever a commit newer
+than the database was not a port. On the night of 2026-12-14
+a fix that touched only ModernTests files, test golden JSON
+and two string catalogs (Bring the Settings tests up to date
+with the tmux tooltip and GPU queue setting) made every
+later qualification refuse, and no unit was started after
+it.
+
+A commit, of any kind, now leaves the database usable when
+every path it changes, both paths of a rename included, is a
+document (docs/,
+.claude/), lies under a test folder (ModernTests/, tests/,
+iTerm2XCTests/, PerformanceTests/, UITests/,
+AILiveHarness/), is a string catalog (.xcstrings), or is one
+of the migration's tools under tools/swift_migration/ that
+does not build the database. The app compiles nothing from
+those paths: the test folders feed only the test targets, no
+code is generated from a string catalog, and no build phase,
+scheme or build setting runs or reads
+tools/swift_migration/.  The database builders stay out:
+codedb/ (refresh.sh, the capture, codedb.py, the extractors)
+and the modules it imports, entry_points.py, inventory.py,
+ivar_ownership_check.py, reserved_paths.py and
+swift_interface.py; a test checks that this list covers
+codedb's imports. The rest of tools/ stays out, because a
+build phase of the app runs a script there, and so does the
+project file. The rule reads paths only, never file
+contents. A day's housekeeping commit of tools and documents
+therefore no longer forces a refresh before the night.
+
+Such a commit's files still go through every per-file check
+a port's do: a changed Swift test is listed for the
+conditions that count uses (so they are MANUAL, never PASS),
+an added Objective-C line naming the unit's class refuses,
+and a change to a file the unit's compiles read refuses. The
+summary names each tolerated commit by subject, so a reader
+sees that the answer rests on an older database. Everything
+else refuses as before.
+
+Record the afternoon of 2026-12-14 in the migration
+documents
+
+claims.md gives the state of the day's units:
+iTermBijection, MovingAverage and iTermWebSocketFrameBuilder
+landed with their closing checks pending; iTermRawKeyMapper
+and the two iTermSocketAddress improve commits are at the
+gate; iTermKeyLabels waits for it; the
+iTermActionsMenuController preparation landed and its port,
+like iTermAnimatedImageInfo's, iTermCopyModeState's and
+iTermChangeTrackingDictionary's, is being authored.
+iTermLRUDictionary is listed in hot-paths.md, since each use
+from per-frame code makes a lookup and moves an entry in its
+recency list.
+
+decisions.md records the day's readings: iTermKeyLabels on
+the light path although it defines a saved arrangement
+format, the three preparation commits gated as one batch,
+all of a unit's mutations in one build behind a scratch
+switch (stated in lifecycle.md section 3), and a job's time
+limit inside the queued command rather than around
+build_queue.py wait (stated in orchestration.md section 3).
+
+traps.md adds clang's fused multiply-add, which Swift never
+forms, and extends the bridged-selector trap with the way to
+list every site.  bugs.md adds three tool gaps
+(swift_ast_lints.py on new test files, git apply --3way on a
+staged file, pbxproj_swap.py and header-only files), brings
+the mnemonic-prefix and build queue fairness entries up to
+date, and updates the list of code with no users.
+
+Make the build queue first come, first served
+
+The queue was not fair: a released lock went to whichever
+waiter polled first, and waiters polled every 15 seconds. On
+2026-12-14, with seven agents sharing one queue, jobs
+submitted at 12:00 and 12:03 still waited at 13:05 while
+later jobs got the lock within a minute or two.
+
+A waiter now takes a ticket on arrival: a file in
+build-queue-tickets/ beside the lock, numbered one past the
+highest ticket present under a flock on that directory, so
+arrivals in the same instant are ordered and no clock is
+involved. It tries for the lock only when no older ticket
+belongs to a live, unsuspended waiter, and removes its
+ticket once it holds the lock or stops waiting. A ticket is
+live only while its pid names a process with the recorded
+start time, so a dead waiter (SIGKILL included) or a reused
+pid holds nothing, and the next waiter removes the stale
+ticket. The flock stays the single source of truth for who
+holds the queue.
+
+Every waiter looks at the line and refreshes its ticket's
+modification time once a second, and only the head tries for
+the lock, so a handover costs about a second instead of up
+to 15. A waiter whose ticket has gone unrefreshed for two
+minutes past its interval is suspended (SIGSTOP, or the
+system pausing it under memory pressure): it is skipped but
+keeps its ticket, so it cannot stall the line while the lock
+is free, and it keeps its place when it runs again. status
+also lists the waiters in order with how long each has
+waited and its label or command. A copy without the line (a
+lane not yet updated) takes no ticket and is never waited
+for: it stays mutually exclusive with everyone, just not
+fair.
+
+Also fix a flaky test of the same tool,
+test_repeated_signals_to_a_queued_job_still_record_its_status,
+which failed about 1 run in 100 before this change. When a
+waiter stopped waiting, it set the forwarded signals to
+SIG_IGN while a further SIGTERM could already be pending,
+and CPython then printed a traceback saying that the signal
+was ignored due to a race condition. A do-nothing Python
+handler consumes the pending signal instead. The behavior is
+unchanged: the waiter still ignores later signals and runs
+nothing. The test then passed 1,708 times in a row.
+
+Record the evening's migration work of 2026-12-14
+
+claims.md: iTermKeyLabels landed; iTermAnimatedImageInfo,
+iTermActionsMenuController, iTermChangeTrackingDictionary
+and iTermCopyModeState are reviewed and at the gate as one
+batch. The iTermCopyModeState row names two tests owed in a
+later commit (the Control-D scroll direction, and a nonzero
+scrollback overflow). Five older rows cite their commits by
+subject instead of by hash.
+
+decisions.md: a full-path dossier is deleted in the unit's
+last commit when that is the port, so no commit only deletes
+a dossier (lifecycle.md step 8 and README.md amended to
+allow both); an interface the unit defines does not force a
+pointer, only a caller that uses one does
+(translation-rules.md section 9), as when the enumeration
+block of iTermChangeTrackingDictionary lost its unused BOOL
+*stop; and the iTermKeyLabels gate landed on a second whole
+suite after two shell-integration test hosts ended at the
+same moment.
+
+bugs.md records those two test hosts, and owner-queue.md Q52
+asks whether to look for interference between the two
+classes. bugs/ gains the copy mode Control-D bug found while
+characterizing iTermCopyModeState.
+
+Apply the build queue review's notes; prefer one mutation
+build
+
+build_queue.py now treats a waiter's ticket as stale when
+its age, taken as an absolute value, exceeds the recorded
+interval plus the staleness margin. Before, a step back of
+the wall clock while the head waiter was suspended put that
+waiter's ticket in the future, where it looked fresh and
+held the line for the length of the step. The header now
+names SIGSTOP or Ctrl-Z as what suspends a waiter, since
+macOS kills a process under memory pressure rather than
+pausing it.
+
+Two tests are new: a suspended head whose ticket lies an
+hour in the future no longer holds the line, and a waiter
+refreshes its own ticket and so keeps its place, which no
+test guarded before.
+
+The night prompt now tells the orchestrator to have each
+author run its mutations in one build behind a runtime
+switch with one driver run, as lifecycle.md section 3
+allows, to queue jobs early, and to put any time limit
+inside the queued command and never around build_queue.py
+wait. A prompt pin in test_nightly_start.py covers it.
+
+2026-12-14: Port iTermCopyModeState to Swift
+
+Copy mode's cursor, selection anchor and selection mode in a
+terminal session. Each move asks the text view's logical
+movement helper where the cursor goes, updates the selection
+while selecting, and scrolls the cursor's line into view.
+
+Path: light (not trivial: T1, T2, T4, T6, T7, T8); 294 body
+lines.  MANUAL 3f: every hit on a shared selector is a typed
+send to id<iTermCopyModeStateProtocol> or another class's
+method; no selector string names these. MANUAL 5c: main
+thread (key handling, PTYSession's copy-mode callbacks,
+drawing). MANUAL 6: not hot; per frame PTYSession reads only
+the getters selecting and coord. MANUAL 7: iTermSelection.m
+line 411 reads bidiEnabled; nothing is stored.
+
+Per-frame cost: one read of selecting plus one of coord
+through objc_msgSend, 5 million times in the Debug (address
+sanitizer) test build: about 205 ns per pair with the
+Objective-C getters and about 255 ns with the Swift ones,
+about 0.05 microseconds more per refresh, far below the 10
+microsecond budget.
+
+The .m was compiled without ARC in iTerm2Shared; it moves to
+iTerm2SharedARC and is replaced there, with "pbxproj_swap.py
+--m sources/CopyMode/iTermCopyModeState.m --from-target
+iTerm2Shared --to-target iTerm2SharedARC" then
+"pbxproj_swap.py --m sources/CopyMode/iTermCopyModeState.m
+--h sources/CopyMode/iTermCopyModeState.h --swift
+sources/CopyMode/iTermCopyModeState.swift". -dealloc, which
+only released the text view, becomes ARC.
+
+The iTermCopyModeStateProtocol protocol moves verbatim from
+the deleted header to the end of iTermCopyModeHandler.h,
+outside its NS_ASSUME_NONNULL region so that its nullability
+stays unspecified (the browser's copy-mode state implements
+the blocks as implicitly unwrapped). Because that header is
+otherwise annotated, clang's nullability completeness check
+requires the two block parameters of
+performAsynchronously:completion: to say _Null_unspecified,
+which is what they were. The header imports iTermSelection.h
+for iTermSelectionMode. PTYSession.m, iTermCopyModeHandler.m
+and the bridging header drop the old import.
+
+No unsafe construct remains: VT100GridCoordFromAbsCoord(...,
+NULL) is written as relative(overflow:) ?? (0, 0), the same
+coordinate for every input. The private
+-coordFromSelectionEndpoint: had no caller and no selector
+reference and is not ported. textView is optional (nil after
+init, as before); with no text view a move puts the cursor
+at the origin and paging and scrolling do nothing, as in the
+Objective-C. A text view without a data source is handled
+like no text view instead of trapping.  The session clears
+the data source when it is terminated or buried, and such a
+session's view receives no copy mode keys; in that state the
+Objective-C would still have run the movement helper. Row
+arithmetic is done in Int through numericCast. scroll(_:)
+keeps the hard assertion for a direction other than up or
+down (assert(NO) in a build with assertions on).
+
+pageDownHalfScreen moves a whole screen and scrolls the
+wrong way; it is ported as it is and filed in bugs/.
+
+Tests: 43 in ModernTests/iTermCopyModeStateTests.swift over
+a real VT100Screen in a PTYTextView in a scroll view, seen
+passing against the Objective-C; each failed under one of
+two mutation runs of the Objective-C (every public method's
+result inverted, the setters, init and swap broken, the
+selection branch inverted); the same tests pass against the
+Swift. The runtime snapshot comparison differs only where
+expected: the private methods (-moveInDirection:unit:,
+-scroll:, -scrollUpIfPossible, -scrollDownIfPossible,
+-trivialRange, -extractor and the unused
+-coordFromSelectionEndpoint:), which nothing names by
+selector, leave the runtime, -dealloc goes (ARC releases the
+text view), and the storage is Swift's.
+
+Swift-Port: iTermCopyModeState kind=port
+
+2026-12-14: Port iTermActionsMenuController to Swift
+
+The object in MainMenu.xib that fills Edit > Actions with
+one item per action and follows iTermActionsModel's change
+notifications moves to iTermActionsMenuController.swift,
+keeping its runtime name with
+@objc(iTermActionsMenuController). The .h and .m are
+deleted; iTermActionsModel.h joins the bridging header (the
+receivers it would have broken were typed in an earlier
+commit), and PTYTextView+ARC.m, which imported the deleted
+header only to reach iTermAction, imports
+iTermActionsModel.h instead.
+
+What Objective-C, the nib and the notification center reach
+is kept: - The outlet is `@IBOutlet @objc(_menu) private var
+menu`, strong, so
+  nib loading's key-value coding of "_menu" finds set_menu:
+  and the menu item is held as before.
+- -awakeFromNib and -actionsDidChange: (subscribed by
+selector through
+  +[iTermBaseNotification subscribe:selector:]) keep their
+  selectors.  The other methods were sent only by the class
+  and become private.
+- Each item's action is
+#selector(NSResponder.applyAction(_:)), named
+  through the category, because PTYSession declares its own
+  applyAction: with another parameter type.
+
+Translation notes: - A missing outlet or submenu still makes
+every menu change do nothing
+  while the model is read (optional chaining). Each item is
+  built before the optional chain, as the Objective-C
+  evaluated arguments of a message to nil.
+- The index set is read only for a deletion or a move, the
+only
+  notifications that carry one (its nonnull declaration is
+  wrong for the others). The BOOL *stop enumerations are for
+  loops; deletion still runs from the highest index down.
+- An index outside the model or the submenu crashed in
+Objective-C and
+  still does.
+- Both entries gain a beta assertion that they run on the
+main thread.
+  Each edits an NSMenu, which AppKit requires on the main
+  thread, so the assertion documents an existing
+  requirement. -awakeFromNib runs during MainMenu.xib's
+  loading; -actionsDidChange: runs synchronously on the
+  posting thread, and every post comes from model mutators
+  called by buttons, table drags and undo.
+
+The strict-set -Wselector hit at @selector(applyAction:)
+leaves with the Objective-C file. No unsafe construct
+remains. No user-visible string changes.
+
+Tests: the 18 characterization tests pass unchanged against
+the Swift.  The runtime snapshot differs only as expected:
+the private methods leave the runtime, the ivar _menu
+becomes Swift storage named menu, and the accessors _menu
+and set_menu: appear.
+
+This port is the unit's last commit, so it also deletes the
+dossier.
+
+Swift-Port: iTermActionsMenuController kind=port
+
+2026-12-14: Port iTermChangeTrackingDictionary to Swift
+
+iTermChangeTrackingDictionary is the mutable dictionary that
+gives each key a fresh generation when it is stored or
+removed, encodes itself as a graph record and merges a saved
+record back in. iTermURLStore keeps its URL codes and
+reference counts in two of them.
+
+Light path (qualify_unit.py: not trivial for T1, 89 body
+lines, T2 and T6). MANUAL 3f: the text hits for -count and
+-dictionary are plist keys, a function name and an
+it_classDescription string, none a selector of this class.
+MANUAL 5c: every use of iTermURLStore's two instances after
+its initializer is on the main thread (restorable state
+decode and encode, the restore driver); retainCode:,
+releaseCode: and codeForURL:withParams: have no caller in
+the app.
+
+Characterization tests: 20 in
+iTermChangeTrackingDictionaryTests.m, written in Objective-C
+so they see the NSDictionary results and object identity
+that iTermURLStore sees. All passed against the Objective-C,
+with RestorableGenerationTests. Each was seen failing under
+at least one of 26 mutations of the Objective-C bodies, each
+returning a wrong value (selected at run time: one build for
+25 of them, a second for the key copying mutation), then all
+passed against the Swift. Their bodies are unchanged;
+against the Objective-C they imported the header, and now,
+since ModernTests cannot import iTerm2SharedARC-Swift.h,
+they declare the class's interface themselves, as other
+Objective-C tests of Swift classes do.
+
+The Swift class cannot be generic, because an @objc class
+cannot be, so Objective-C call sites lose their type
+arguments: iTermURLStore.m declares both ivars as plain
+iTermChangeTrackingDictionary * (with a comment for the
+reference counts' types) and sends integerValue to the
+subscript's id result with a message instead of dot syntax.
+RestorableGenerationTests.swift drops its <NSString,
+NSNumber>.  iTermEncoderGraphRecord.m drops its unused
+import of the header.
+
+The storage stays two NSMutableDictionary objects, because
+Swift dictionaries would stop copying keys, would compare
+NSString keys by canonical equivalence, and would change the
+key order that dictionary, allKeys and enumeration report
+(traps.md, the bridged dictionary's key order). The keyed
+subscripts are an @objc subscript, which exports the same
+selectors; its setter's key is id where the header said
+id<NSCopying>.
+
+Bridging: fromJsonEncodedString: claims nonnull but returns
+nil for an identifier that does not decode; its result is
+assigned to NSObject?  so the nil is seen (covered by a
+test). jsonEncoded's nonnull NSString becomes String, so a
+nil would be "" instead of nil; no key class in use returns
+nil, and nothing in the app encodes this class. A nil key
+passed from Objective-C to an id parameter would reach the
+dictionary as NSNull; every caller passes a nonnull key, as
+the header requires.
+
+Unsafe constructs that remain: none. The enumeration block
+loses its third parameter, BOOL *stop: the one caller,
+-[iTermURLStore loadFromGraphRecord:], never used it, so
+nothing forced a pointer into the Swift interface. That
+change was made after the review, with the test that pinned
+stopping and its mutation removed; the gate built it and ran
+the remaining 20 tests against the Swift.
+
+Runtime snapshot comparison passes. Its checks: no key-value
+observing or swizzling of the class (3e, 4f), no access to
+the removed ivars from outside (4g, 3a, 3e), and -init is
+the real NSObject designated initializer, which the tests
+call through alloc and init.
+
+Swift-Port: iTermChangeTrackingDictionary kind=port
+
+2026-12-14: Port iTermAnimatedImageInfo to Swift
+
+Chooses the frame of an animated GIF to draw at a given
+time, for iTermImageInfo. Full path: -frameForTimestamp:
+runs per image run per visible line, from the main thread
+and the Metal driver's queue, always under the owning
+iTermImageInfo's @synchronized lock. The Swift class takes
+no lock and asserts no thread; its doc comment says callers
+serialize every call. iTermImageInfo.m drops the deleted
+header's import (it already imports the generated Swift
+header).
+
+The delays are copied once at init into a [Double], reading
+doubleValue of each NSNumber, instead of being read through
+iTermImage on every call; nothing changes an iTermImage's
+delays after decoding. fmod is
+truncatingRemainder(dividingBy:), identical for negative,
+zero-period and non-finite cases. The frame search is a
+while loop over indices, because firstIndex(where:) was
+several times slower in unoptimized builds. The index is
+narrowed to Int32 with it_narrow, once per call.
+
+Interface: -initWithImage: takes and returns nullable.
+-imageForFrame: and currentImage return nullable (the header
+was unannotated; nil only for a non-NSImage element, which
+the decoder never stores) instead of force-casting. -init is
+now a trapping stub; nothing calls it.
+
+Timing of 10^6 -frameForTimestamp: sends landing in the last
+frame, from a throwaway Objective-C test, Development
+configuration with the address sanitizer (Swift -Onone),
+best of 3: 10 frames 268 ns before, 421 ns after; 100 frames
+2549 ns before, 1323 ns after. The same two bodies built
+standalone with optimization (clang -Os, swiftc -O; the
+app's release configurations build Objective-C at -O3, which
+was not what this run used): 10 frames 141 ns before, 12 ns
+after; 100 frames 1553 ns before, 38 ns after.
+
+Tests: the 15 characterization tests pass unchanged against
+the Swift.
+
+Snapshot: compare_runtime_snapshots.sh passes. CHECK AGAINST
+THE SOURCE: nothing reaches the five ivars by name (no KVC,
+xib or ivar access; census), nothing observes or swizzles
+the class, -init has no caller, -initWithImage: is the Swift
+designated initializer.
+
+Unsafe constructs: none.
+
+The dossier proposed a beta assertion at init that the image
+has as many delays as frames. It is left out: -[iTermImage
+initWithCoder:] already rejects a mismatch. This port is the
+unit's last commit, so it also deletes the dossier.
+
+Swift-Port: iTermAnimatedImageInfo kind=port
+
+2026-12-14: Port iTermKeyLabels to Swift
+
+iTermKeyLabels is one entry of a session's stack of key
+labels: the map from key name to label and the name a
+program pushed it under with OSC 1337 PushKeyLabels.
+PTYSession saves the stack in its window arrangement as the
+entries' dictionaryValue dictionaries and restores each with
+-initWithDictionary:. The class moves to Swift whole, with
+its tests.
+
+Unit notes (light path, dossier reviewed separately): -
+qualify_unit.py: Path: light (not trivial: T2 synthesized
+ivars, T8
+  MANUAL); 27 implementation lines, 12 body lines. MANUALs
+  3e, 3f, 5c and 6 settled by reading: the KVC and selector
+  hits are other classes'; every user is PTYSession on the
+  main thread; the class is reached once per push or pop
+  escape sequence and once per entry when an arrangement is
+  saved or restored, never per frame or token.
+- Tests: 12 in ModernTests/iTermKeyLabelsTests.swift. Nine
+were seen
+  passing against the Objective-C, all failing in one run
+  with every method broken to return a labelled wrong value
+  (plain init, setMap:, setName:, initWithDictionary:,
+  dictionaryValue), and passing against the Swift; three of
+  them now read dictionaryValue as an NSDictionary, a change
+  of type only. They pin the arrangement format: the keys
+  "map" and "name", both always present, the empty map and
+  empty name for a missing value, and a mutable copy of the
+  saved map on restore.  Three more pin what the Swift adds,
+  each seen failing under a named mutation of the Swift in
+  one run: the keyed archive's bytes, compared 64 times with
+  bytes the Objective-C wrote (failed under a Swift
+  dictionary result); the restored empty map and name for
+  wrong-typed values (failed when they kept a wrong value);
+  and two canonically equivalent keys kept apart (failed
+  when copied through a Swift dictionary).
+- dictionaryValue builds an NSDictionary rather than a Swift
+  dictionary, so a saved arrangement has the same bytes in
+  every launch, as with the Objective-C. A Swift dictionary
+  seeds its hash per process and per instance, so its two
+  keys came out in either order and archives and binary
+  property lists varied from run to run.
+- Runtime snapshot comparison: PASS. Its five items to check
+against
+  the source: no member is observed or swizzled (no
+  key-value site, no swizzling); the ivars _map and _name
+  are reached by nothing but the accessors; -init and
+  -initWithDictionary: are declared in the Swift, not stubs.
+  The generated declaration keeps every selector, map strong
+  and name copy; map loses its <NSString *, NSString *>
+  parameters, which Swift cannot state and PTYSession does
+  not rely on.
+- Nullability, in the safe direction (the header had none):
+map and
+  name are optional, nil after plain init as before; the
+  dictionary parameter of init(dictionary:) is optional, and
+  nil gives an empty map and the empty name as before.
+  init(dictionary:) cannot fail.
+- Stored state, defensive decoding (stored-state.md): a
+saved entry
+  whose "map" is not a dictionary or whose "name" is not a
+  string now restores to an empty map or the empty name.
+  Probed: the Objective-C raised on restore for an NSNull or
+  number map, and kept a string map or a number name as is,
+  to raise later. An array element that is not a dictionary
+  raises in both, as before.
+- The saved map is copied as an NSDictionary, never through
+a Swift
+  dictionary, so keys that differ only by Unicode
+  normalization stay apart.
+- No unsafe construct, no thread assertion (the bodies touch
+only the
+  object's own state).
+
+Swift-Port: iTermKeyLabels kind=port
+
+2026-12-14: Port iTermRawKeyMapper to Swift
+
+iTermRawKeyMapper is the key mapper used while raw key
+reporting is on (turned on by DECSET 1337 or from the
+Terminal State menu): it reports key down and key up events
+as ESC ] 1337 ; d|u ; flags ; hex ; key code ; hex BEL and
+flags-changed events as ESC ] 1337 ; f ; flags BEL. It is
+now a Swift NSObject subclass with the same runtime name,
+conforming to iTermKeyMapper with the same selectors. The
+header and implementation are deleted; PTYSession.m, its one
+user, already imports the generated Swift header and drops
+the old import.
+
+26 characterization tests in
+ModernTests/iTermRawKeyMapperTests.swift pin the exact
+reports (key down, key up, key code, characters against
+characters ignoring modifiers, non-ASCII, a NUL, an unpaired
+surrogate, function keys, repeats, each modifier left, right
+and both, a right device bit alone, flags-changed), nil for
+other event types from all three entry points, the two data
+methods, every fixed answer, the absence of setDelegate: and
+the runtime class name. They passed against the Objective-C
+and pass unchanged against the port; three mutation runs of
+the Objective-C (returning wrong values, never crashing)
+made each of them fail for its own method's wrong result. A
+27th test, that Control-A reports its byte as 01, was added
+after review and seen failing against the Swift with the
+zero padding removed.
+
+The C array of modifier descriptors becomes a static Swift
+array, and -UTF8String becomes NSString's data(using: .utf8)
+cut at the first NUL: both give no bytes for a string
+holding an unpaired surrogate, which a Swift String would
+instead repair to U+FFFD. No unsafe construct remains. A nil
+passed to transformedTextToInsert:, which its one caller
+never passes, would now come back as an empty string.
+
+Not a hot path: -keyMapperDictionaryValue, an empty
+dictionary, is read once per screen refresh while raw key
+reporting is on, through -[iTermKeyboardHandler
+dictionaryValue]. Timed through performSelector:, best of
+five runs of a million calls in the ModernTests build: 195
+ns per call before, 305 ns after, against a budget of 10
+microseconds per refresh.
+
+Snapshot: compare_runtime_snapshots.sh exits 1 only on the
+five private helpers
+(-csiModifiersForEventModifiers:repeat:, -hexForString:,
+-nameForEvent:, -rawKeyStringForEvent:,
+-rawKeyStringForFlagsChangedEvent:), which become private
+Swift methods and leave the runtime class; nothing names
+their selectors. CHECK AGAINST THE SOURCE: nothing observes
+or swizzles the class; -init is NSObject's, inherited, since
+the class declares no initializer.
+
+Swift-Port: iTermRawKeyMapper kind=port
+
+2026-12-14: Delete -isEqualToSockAddr: and the sockaddr
+pointer initializer
+
+Both have no caller in the app, and the tests that called
+them go with them.
+
+-[iTermSocketAddress isEqualToSockAddr:] and its override in
+iTermSocketUnixDomainAddress: added with the prototype API
+server (Add a prototype API server using websockets, 2016).
+Its last caller, +[iTermLSOF
+getProcessIDsWithConnectionFromAddress:queue: completion:],
+was removed on purpose in Delete TCP websocket server
+support. Force full environment scripts to upgrade to unix
+domain socket environment. (2020). Since then only tests
+have called it, as bugs.md records. No framework header
+declares the selector and no framework class implements it.
+iTermSocketAddress descends from NSObject alone, and no
+framework object holds one as a delegate, data source or
+target. NSObject alone is not a framework ancestor
+(decisions.md, 2026-12-12).
+
+-[iTermSocketUnixDomainAddress initWithSockaddr:length:]:
+its one caller, the sockaddr factory, moved to
+initWithSockaddrData: in the previous commit. Its two SHIM
+markers go with it.
+
+Census: a grep of every tracked file for both selectors and
+their Swift spellings finds only the definitions, the
+override and the tests deleted here. None of the 5 open or 8
+unregistered reflective sites can reach either selector (the
+dossier gives the reasons for each).
+
+Tests: 7 equality tests and their two helpers, the two
+equality asserts in the copy test (renamed
+testCopyHasTheSameBytesAndDescription, its byte and
+description checks kept), and the pointer initializer's
+length-0 block in testShortAddressesAreReadOnlyUpToTheirEnd.
+The factory rejects addresses shorter than 2 bytes, so the
+Data initializer never sees fewer bytes than that in the
+app. 28 tests remain and pass.
+
+Swift-Port: iTermSocketAddress kind=improve
+
+2026-12-14: Pass a peer's socket address to Swift as bytes,
+not a pointer
+
++[iTermSocketAddress socketAddressWithSockaddr:length:] now
+copies the valid bytes of the address that accept() filled
+in, exactly `length` of them, into an NSData, and makes the
+Unix-domain address with a new initializer of
+iTermSocketUnixDomainAddress, initWithSockaddrData:, which
+takes Data. Its body is the bounded-buffer logic of the
+pointer initializer, applied to the Data: the path runs from
+sun_path's offset to the first NUL byte or the end of the
+bytes, cut to leave room for a NUL. So the Swift class
+receives a Swift value at its boundary instead of a pointer.
+No behavior changes.
+
+The pointer initializer, initWithSockaddr:length:, keeps
+only a test caller. The markers on it name a caller that
+this commit removes; the next commit deletes the
+initializer, with them, together with -isEqualToSockAddr:.
+
+Tests: the 35 in iTermSocketAddressTests pass unchanged.
+Copying one byte too few (length - 1) fails 6 of them, among
+them testPathIsReadOnlyUpToTheReportedLength and
+testOnlyTheReportedBytesAreRead.
+
+Swift-Port: iTermSocketAddress kind=improve
+
+2026-12-14: Port iTermWebSocketFrameBuilder to Swift
+
+The frame builder buffers the bytes an API client sends over
+the WebSocket, cuts them into frames with
++[iTermWebSocketFrame frameWithDataSource:], joins
+fragmented messages and reports each frame, message and
+protocol error to a block. Light path (not trivial: T1 73
+body lines, T2 two ivars, T6 pointers); 5c settled in the
+dossier: each builder lives on its own connection's serial
+queue for its whole life, and the class has no static state.
+
+The 23 characterization tests in
+iTermWebSocketFrameBuilderTests pass against the Objective-C
+and the Swift. They pin the length encodings at 125, 126,
+65535 and 65536, byte order, masking, frames split at every
+position and fed one byte per read, stop, fragmented
+messages with control frames between fragments, malformed
+lengths, and a 64-bit length of 2^63-1. Each was seen
+failing under one of thirteen mutations of the Objective-C,
+chosen at run time in one build.
+
+The Swift keeps the bytes in an NSMutableData, because the
+frame parser, still in Objective-C, reads through pointers
+into them and unmasks payloads in place. That pointer and
+the block's BOOL *stop are the only unsafe constructs, each
+marked SWIFT-MIGRATION-SHIM with the Objective-C that forces
+it. No C library call remains. The bounds check compares the
+request with the bytes left instead of adding it to the
+offset, so a frame length up to 2^63-1 is waited for, as the
+C's wrapped sum made it, without an overflow.
+
+Interface: addData:frame: keeps its selector, and Swift sees
+it as add(_:frame:), as before. The data is optional, the
+safe direction: -appendData:nil appended nothing and the
+method went on. The block and its stop pointer are nonnull
+and the block is noescape: every caller passes a block
+literal that is called only during the call, and the builder
+always passes a pointer. The two Objective-C test files that
+imported the header declare the class locally instead.
+iTermWebSocketFrame.h joins the bridging header.
+
+Runtime snapshot comparison: PASS; of its four items to
+check, the class is not observed or swizzled, nothing
+reaches its ivars by name, and -init is NSObject's,
+inherited because every stored property has a default.
+
+Swift-Port: iTermWebSocketFrameBuilder kind=port
+
+2026-12-14: Make the actions menu controller's integer
+conversions explicit
+
+Four implicit conversions in iTermActionsMenuController.m
+that the strict warning set reports get casts that do what
+the compiler already did: - -reloadIndex: and
+-insertAtIndex: pass their NSInteger index to
+  -objectAtIndex:, which takes an NSUInteger
+  (-Wsign-conversion).
+- -deleteIndexes: passes each NSUInteger index of the set to
+  -removeItemAtIndex:, which takes an NSInteger
+  (-Wsign-conversion).
+- -moveIndexes:to: compares its NSInteger counter with the
+set's
+  NSUInteger count; C converts the counter to NSUInteger for
+  the comparison, so the cast is on the counter
+  (-Wsign-compare). Casting the count to NSInteger instead
+  would make the comparison signed.
+
+The file compiles to identical assembly before and after
+(arm64, no debug information). The one remaining strict-set
+hit, -Wselector at @selector(applyAction:), has no cast or
+typed receiver: clang reports it because the method is
+declared and not implemented in this file. So the file does
+not import iTermStrictWarnings.h, as the owner chose; the
+Swift port removes the selector from Objective-C.  The
+dossier records the three preparation commits.
+
+Swift-Port: iTermActionsMenuController kind=explicit
+
+2026-12-14: Move the applyAction: category declaration to
+its own header
+
+The category NSResponder (ApplyAction), which declares
+-applyAction:, the action of every item in Edit > Actions,
+moves unchanged from iTermActionsMenuController.h into the
+new NSResponder+ApplyAction.h.  iTermActionsMenuController.h
+imports the new header, so every file that saw the
+declaration still sees it, and the bridging header imports
+it too, so that Swift can name the selector once the menu
+controller moves to Swift and its header is deleted. The
+owner chose a header for this declaration over leaving the
+selector undeclared. The new header joins the project's
+iTerm2SharedARC target beside the controller's header, in
+its group and its Headers phase; a build needs the entry,
+because the generated Swift header imports the bridging
+header and the new header is found through the project's
+header map.
+
+No code changes: the moved lines are identical, and the
+build and the menu controller's tests pass.
+
+Swift-Port: iTermActionsMenuController kind=extract
+
+2026-12-14: Type the identifier receivers that bridging the
+actions model breaks
+
+iTermActionsModel.h declares iTermAction's identifier as an
+NSInteger property. Once the bridging header imports that
+header, which the Swift port of iTermActionsMenuController
+needs, every Objective-C file that sees it also sees an
+identifier method returning an integer beside the
+object-returning ones of NSTabViewItem, NSMenuItem and
+CPIdentifierToken. A message named identifier sent to a bare
+id then fails to compile: an error under ARC, and
+-Wobjc-multiple-method-names (an error in this build)
+without it.
+
+This commit gives each such receiver the type it already has
+at run time, so the compiler picks the right method: -
+iTermFunctionCallSuggester.m: the grammar's Identifier
+tokens are
+  CPIdentifierToken, cast as iTermExpressionParser.m already
+  does (10).
+- PseudoTerminal.m, PTYTab.m, PSMTabBarControl.m and
+  PSMYosemiteTabStyle.m: the represented object of a tab's
+  cell or context menu item is its NSTabViewItem (14).
+- ProfilesColorsPreferencesViewController.m:
+-loadColorPreset: is the
+  action of the preset menu items it makes, so sender is an
+  NSMenuItem.
+
+Each cast changes only what the compiler checks: the same
+selector is sent to the same object and the generated code
+is identical before and after (arm64 assembly compared
+without debug information). The list was confirmed by a
+build that kept going after errors with iTermActionsModel.h
+added to the bridging header, which then built with no error
+or warning; the header is not bridged in this commit.
+
+Swift-Port: iTermActionsMenuController kind=explicit
+
+2026-12-14: Add characterization tests for
+iTermAnimatedImageInfo
+
+Fifteen Objective-C tests of the class that picks the frame
+of an animated GIF to draw at a given time, written against
+its runtime interface (a local @interface, not the unit's
+header) so that they run unchanged against the Swift port.
+
+They cover the initializer's nil cases, the frame inside
+each interval and after wrapping, the period being the last
+delay, timestamps before creation, the exact boundary (a
+frame is shown up to and including its delay), a zero period
+and NaN or infinite timestamps (frame 0), pausing and the
+remembered frame, currentFrame using the clock,
+imageForFrame:, and the path through iTermImageInfo. The
+creation time is read from the clock inside the initializer,
+so the tests use delays of hundreds of seconds, and the
+boundary test finds the creation time exactly by bisecting
+over doubles. Each test was seen failing under a named
+mutation of the Objective-C that returns a wrong value.
+
+Swift-Port: iTermAnimatedImageInfo kind=test
+
+2026-12-14: Port MovingAverage to Swift
+
+An exponential moving average with a pausable timer. The
+file was compiled without ARC in iTerm2Shared; it moves to
+iTerm2SharedARC and is swapped there, so the port is also
+its move to ARC. iTermMetalDriver.m, PTYSession.m,
+PTYTextView.m and iTermTextDrawingHelper.m drop their
+imports of the deleted header; each already imports the
+generated Swift header.
+
+On arm64 clang compiles the blend in -addValue: with its
+default -ffp-contract=on as fmul then fmadd, so alpha *
+value is not rounded before the add; x86_64 has no fused
+multiply-add in its baseline and rounds both products. Swift
+never contracts, so the port writes ((1 - alpha) *
+newValue).addingProduct(alpha, value) under slice's result
+(alpha 0.75, 0.1 then 0.3: 0.15 on arm64,
+0.15000000000000002 on x86_64).
+
+Path: light by the orchestrator's decision (qualify_unit.py
+prints light; the serial-queue sentence first sent it to
+full). MANUAL 5c, settled per instance, none shared and no
+static state: - PTYSession's _bellRate: main (bell side
+effects, event triggers,
+  announcement completion blocks).
+- iTermMetalDriver's _currentDrawableTime: main, only inside
+  -reallyDrawInMTKView:, behind the -mainThreadState
+  assertion.
+- iTermMetalDriver's _fpsMovingAverage: created in -init
+before the
+  driver is published, then used only on the serial queue
+  com.iterm2.metalDriver.
+No thread assertion: the class serves both contexts. MANUAL
+3f: other classes' selectors. MANUAL 6: per frame, never per
+line or token.
+
+Timing (throwaway Objective-C loop, 10^7 sends, Development
+build with the address sanitizer): -addValue: 7.8 to 8.0 ns
+before, 61.6 to 67.7 ns after; a value plus a
+numberOfMeasurements read 4.7 to 5.0 ns before, 49.8 to 56.0
+ns after. A frame sends two -addValue: and up to four reads:
+about 0.25 us after, against the 10 us budget.
+
+Tests: 16, passing against the Objective-C and unchanged
+after the port; 13 mutations, one method per build, each
+test failing under its own method's mutation.
+
+Snapshot: compare_runtime_snapshots.sh passes. CHECK AGAINST
+THE SOURCE: nothing observes or swizzles the class; no code
+reaches the six ivars by name (no KVC, xib or ivar access
+outside the class); -init is the one inherited from
+NSObject. The generated declaration matches the old header,
+with init now nonnull. After the review the measurement
+count became a stored property that only the class sets, and
+a redundant init override was removed; the snapshot was
+taken before those two edits, and the gate built and tested
+them.
+
+Bridging: every interface type is a scalar; nothing to
+probe.  Unsafe constructs: none.
+
+Swift-Port: MovingAverage kind=port
+
+2026-12-14: Add characterization tests for
+iTermSocketAddress
+
+The dossier's test step: four new tests against the
+Objective-C base class, and every address the tests make now
+goes through two private helpers, so that the port changes
+the factories' Swift spelling in one place only.
+
+- testAddressOfAnotherFamilyIsRejected: a 16-byte
+sockaddr_in, made
+  with the file's internetFamily constant, gives nil.
+-
+testAddressesTooShortForAFamilyAreRejectedWithoutReadingPastThem:
+  lengths 0 and 1, ending at an unreadable page, give nil.
+- testBaseInstanceHasAZeroSize and
+testBaseInstanceHasNoFamily: an
+  instance of the base class alone answers 0 for
+  sockaddrSize and addressFamily.
+
+The base's NULL sockaddr and its raising -copyWithZone: are
+left untested, because the planned port traps in both and no
+test could pass against it.
+
+Tests: 35 pass against the Objective-C. Each new test was
+seen failing under a mutation of its own method that returns
+a wrong value, one build per mutation: a Unix-domain address
+from the factory's other-family branch, and from its
+too-short branch (which also fails the existing
+testAddressTooShortToHoldAFamilyIsRejected), and base
+getters returning 1 for sockaddrSize and for addressFamily.
+
+Swift-Port: iTermSocketAddress kind=test
+
+2026-12-14: Add the dossier for iTermAnimatedImageInfo
+
+iTermAnimatedImageInfo picks the frame of an animated GIF to
+draw at a given time. It takes the full path:
+-frameForTimestamp: runs per image run per visible line on
+the main thread and on the Metal driver's queue, and its
+paused and last-frame state is written from both, always
+under the owning iTermImageInfo's @synchronized lock. The
+owner cleared the port on 2026-12-14.
+
+The dossier records the census (one user, iTermImageInfo.m),
+the runtime snapshot, the concurrency table, the four
+strict-set hits, and the plan: Objective-C characterization
+tests with a named mutation for each, no preparation
+commits, and a port that copies the delays into a Swift
+array once at init, with a before-and-after timing of
+-frameForTimestamp: in the port commit.
+
+Swift-Port: iTermAnimatedImageInfo kind=dossier
+
+2026-12-14: Add the dossier for iTermSocketAddress
+
+iTermSocketAddress is the Objective-C base of a class
+cluster whose only member, iTermSocketUnixDomainAddress, is
+already Swift. The dossier plans three commits before the
+unit closes:
+
+- an improve commit, landed just before the deletion, in
+which the
+  Objective-C sockaddr factory copies the valid bytes once
+  into an NSData and passes them to a new Swift initializer
+  that takes Data, so no pointer crosses into Swift beyond
+  the boundary;
+- the deletion of -isEqualToSockAddr: and of the pointer
+initializer
+  of iTermSocketUnixDomainAddress, with their tests, on a
+  fresh census (NSObject alone is no framework ancestor,
+  decisions.md 2026-12-12);
+- the port, whose factory copies accept()'s bytes once and
+keeps
+  pointers only where unported iTermSocket.m requires them.
+
+The census, snapshot and warning survey are those of
+2026-12-12; every line reference was checked against the
+tree on 2026-12-14, and the 8 reflective sites the registry
+lacks were each ruled out.
+
+Swift-Port: iTermSocketAddress kind=dossier
+
+2026-12-14: Port iTermBijection to Swift
+
+iTermBijection, the one-to-one map that -[NSFont
+it_metalFontID] and +[NSFont it_fontWithMetalID:] use to
+number fonts, was an Objective-C lightweight generic class
+whose four methods forwarded to the Swift
+iTermUntypedBijection. It is now a Swift NSObject subclass
+with the same class name and selectors, holding the same
+inner object.
+
+The parameters are AnyHashable, so an argument is bridged
+once, at the class's own thunk, exactly as the inner class's
+thunk bridged it before (strings and numbers become Swift
+values and compare as such, other objects compare with
+-isEqual: and -hash). The results are Any, so Objective-C
+sees id as before; each lookup returns the AnyHashable's
+base object, so nothing is boxed on the way out. The
+generated declaration types the parameters NSObject * where
+the header said id; the only caller passes an NSNumber and
+an NSFont.
+
+A Swift class visible to Objective-C cannot be generic, so
+the compile- time type arguments are gone: NSFont+iTerm.m
+now spells the type iTermBijection * instead of
+iTermBijection<NSNumber *, NSFont *> *, and
+iTermBijectionNullabilityTests constructs iTermBijection()
+instead of iTermBijection<NSNumber, NSString>(); its
+assertions are unchanged.  Nothing changes at run time.
+
+The new tests, ModernTests/iTermBijectionTests.m, declare
+the class locally in Objective-C so that the same file
+compiled against both implementations. They passed against
+the Objective-C, failed under four scripted mutations of its
+bodies, and pass unchanged against the port.  The runtime
+snapshot comparison passes apart from the inner object's
+ivar becoming a Swift stored property. No thread assertion:
+the callers are on the main thread and the Metal queue,
+serialized by the caller's gMetalFontLock.
+
+The class can be reached from the Metal glyph code once per
+changed line: objectForRight: on a glyph-key cache miss for
+a run whose font CoreText substituted, objectForLeft: when a
+glyph texture is created.  The owner, 2026-12-14:
+iTermBijection and iTermAnimatedImageInfo may be in a hot
+path but they are both quite simple. Why give up on them?
+Timed by the reviewer over 48 fonts, 200,000 lookups per
+loop, in one Development build with the address sanitizer
+and unoptimized Swift, nanoseconds per call:
+
+  objectForRight:  Objective-C 2310 to 2399, Swift 2513 to
+  2618 objectForLeft:   Objective-C 1534 to 1915, Swift 1554
+  to 1823
+
+The difference is within the run-to-run noise of about 400
+ns. An optimized build was not timed.
+
+The mutation logs and the runtime snapshot were made on the
+master of the night of 2026-12-14; the port was then applied
+to a newer master, where the only conflict was the bridging
+header line next to this unit's, and reviewed and gated
+there.
+
+Swift-Port: iTermBijection kind=port
+
+2026-12-14: Compute terminal buttons once per frame while
+drawing
+
+A Metal frame called -terminalButtons five or six times, and
+each call walked the mark interval tree. Cache the result
+for the duration of -performBlockWithFlickerFixerGrid:,
+which wraps frame setup in both the Metal and legacy
+renderers. Nothing it depends on can change within that
+block. Calls outside a draw still compute afresh. Issue
+13292.
+
+Also fix a leak of newly created command mark buttons.
+
+2026-12-14: Time out restore reattachment only when it stops
+making progress
+
+Restoring windows asks the server to reattach each session,
+and gave up 10 seconds after the restore began. A big
+restore that was steadily reattaching could hit that, and
+then the late tabs started fresh shells while their real
+sessions were adopted into a separate window.
+
+The 10 seconds now restart each time any session hears back
+from its server, in any window, since windows restore at
+once and one window's sessions can wait behind another's.
+There is deliberately no overall cap: slow progress is still
+progress.
+
+Tab results can arrive on a session's job manager queue, so
+they now move to the main queue before touching the shared
+result and flags, which fixes a data race. The dispatch
+group is also released on the timeout path, where it used to
+leak.
+
+2026-12-14: Sort tabs within each section of the vertical
+tab bar
+
+The order button beside the vertical tab bar's search field
+chose one of three orders. It is now two buttons: a group
+button, which chooses the sections as before, and the
+existing arrows, which sort tabs within each section.
+
+Group By: None (the window's order, with its tab groups),
+Status, Directory.
+
+Sort By, grouped by kind: Unsorted; Name; Recently Used,
+Last Output, Creation Time; Unread First. Picking the sort
+that's shown again reverses it, and the menu marks the
+direction with an arrow. Ties keep manual order. Pinned tabs
+stay first and unsorted.
+
+With no grouping the bar still shows the window's tab
+groups, and tabs are sorted within each run of tabs that
+share a group, so groups, nested groups, collapsing, and
+pinning work as before. tabBarIsSorted means the bar's order
+differs from the window's; tabBarHidesTabGroups means
+sections replace groups (Status and Directory), and the
+checks about groups use it. Next and Previous Tab Group step
+in the order shown.
+
+Under Status, snoozed tabs keep the order of their status
+only when unsorted; other sorts order the whole Snoozed
+section.
+
+Move Tab trades places only with a tab the sort can't tell
+apart (and, with no grouping, in the same run), so the bar
+shows it move one step.  Pinned tabs, which aren't sorted,
+can always trade places. When there's no such tab, Move Tab
+Left and Right are disabled.
+
+Selecting a tab can move it, as under Recently Used or
+Unread First, so after a selection in a sorted bar tabs keep
+their places until selections stop for a second, as they do
+while the pointer is over the bar. Stepping through tabs no
+longer goes back and forth between two. Outside a search,
+Next and Previous Tab, swipes, Ctrl-Tab, and the tab chosen
+when one closes go among every tab, as in an unsorted bar,
+so a collapsed group is entered and opened rather than
+skipped.
+
+The grouping, sort, and direction are saved with the window.
+Sessions save their original creation time when contents are
+saved, so Creation Time survives a restart while a
+duplicated tab counts as new.
+
+Menu strings whose meaning changed get new localization
+keys, so other languages don't keep the old wording.
+
+TabBarOrderLiveTab now holds a TabBarOrderTab rather than a
+copy of its fields.
+
+Also stops passing nil to -isEqualToString: the first time
+the Touch Bar word at the cursor is reported, which the
+nullability sanitizer caught in the restore tests.
+
+Signed-off-by: Juan Garcia Alvite <github@juangarcia.co.uk>
+
+2026-12-14: Hold outstanding script function calls by
+identity
+
+iTermScriptFunctionCall keeps calls and their parsed
+expressions alive in two arrays until they finish, and
+removed each with -removeObject:.  That compared it with
+-isEqual:, which is deep, against every outstanding entry,
+and removed every equal one. Restoring many sessions starts
+many identical calls, such as each session's title, so
+removal was quadratic (about 11% of the main thread when
+restoring 150 sessions), and finishing one call let go of
+identical calls that were still running.
+
+Use hash tables that hold their entries strongly and compare
+them by pointer. Move the tests' method exchange into a
+shared helper that refuses to exchange an inherited method.
+
+2026-12-14: Don't write through a stale stop pointer when a
+function argument fails
+
+-evaluateParametersWithScope: enumerated the arguments with
+-enumerateKeysAndObjectsUsingBlock:, and each argument's
+completion set *stop when it failed. An argument that fails
+asynchronously, such as a call to a script function that
+raises, runs its completion after the enumeration returned,
+so it wrote a byte into whatever stack frame had replaced
+the enumerator's. iTermExpressionParserTests crashed in the
+test host with a corrupted return address once an unrelated
+change moved things around on the stack.
+
+Use fast enumeration and stop after an argument that has
+already failed, so no completion can capture a stop pointer.
+
+2026-12-14: Sync tab progress bars once when updating every
+tab's progress
+
+-updateTabProgress set each tab's progress with
+-setProgress:forTabWithIdentifier:, which syncs every tab's
+progress bar and then has the window update every session's
+inline progress bar. It runs at least twice each time a tab
+is added, so adding a tab took time proportional to the cube
+of the number of tabs. Restoring a window with 150 tabs
+spent about 40% of its time there.
+
+Add -setProgress:forTabWithIdentifier:syncing: and set every
+tab's progress without syncing, then sync once.
+
+2026-12-14: Record call stacks cheaply for the double-invoke
+check
+
+In Development, Beta and Nightly builds, iTermThread and
+iTermCallback record the call stack on every dispatch and
+callback so that a callback invoked twice can say where both
+invocations came from. They recorded it with +[NSThread
+callStackSymbols], which looks up the name of every frame.
+That was most of the time it took to reattach to a session
+server at startup: about 90 ms per session on a test VM, so
+restoring 150 sessions took about 16 seconds and hit the 10
+second attach timeout.
+
+Record return addresses with backtrace() instead and look up
+names only when the stack is described, which is when the
+assertion fails. Keep at most eight earlier stacks: a chain
+of dispatches that never ends, such as the client's read
+loop, used to keep every stack it recorded. With this,
+reattaching to 150 sessions took about one second.
+
+-invokeMaybeImmediatelyWithObject: now records the stack of
+the queue it is called on. It read the stack of the
+callback's thread, from another queue, which was a data
+race.
+
+2026-12-14: Drop saved pods from the graph database and
+rework recovery
+
+After each successful save, release the in-memory pods of
+the records it wrote; the first save after launch releases
+the whole loaded tree. Nothing reads a saved pod again:
+saves compare writtenDigest, unchanged records are reused by
+generation, and restoration finishes before the first save.
+Reading a dropped pod is a bug (beta assert, RLog, empty
+dictionary).
+
+Recovery no longer rebuilds the database from the in-memory
+tree, which no longer holds the data. A failed save
+recreates an empty database, clears record so the next save
+encodes everything from live objects, and reports
+needsFullSave so the driver saves again soon. A synchronous
+save (at quit) that recovers saves again before returning.
+Recovery also bumps an epoch that lazy-load fold metadata
+carries, so a fold restored before recovery loads nothing
+instead of whatever row now has its old rowid.
+
+When a save removes fold content that was loaded at launch,
+orphan the row instead of deleting it. A fold restored from
+it may outlive the record, as when its session is closed but
+can still be undone; before, a save between close and undo
+left the fold unexpandable or showing another fold's lines.
+The orphan sweep at open deletes these rows at the next
+launch.
+
+Replaces the approach in PR 881.
+
+2026-12-14: Record the migration work of 2026-12-14
+
+claims.md: the fix and four light ports landed tonight
+(iTermSplitViewAnimation, iTermLegacyView,
+iTermScrollAccumulator, iTermProgressIndicator), closing
+checks pending; iTermBijection deferred to the owner;
+MovingAverage moved to the full path because one instance
+lives on the Metal driver's serial queue.
+
+hot-paths.md: iTermBijection and iTermAnimatedImageInfo
+listed as possibly hot, and MovingAverage's note says where
+its weighing led.
+
+owner-queue.md: Q51, whether to land the finished
+iTermBijection port.
+
+decisions.md: the night's readings (override var in the
+snapshot comparison, same-night fixes of upstream baseline
+failures, possibly hot units saved for the owner, a protocol
+moved verbatim inside a port).
+
+bugs.md: the snapshot comparison's gaps for a read-write
+override var and for an override of an SDK property with a
+custom getter name, the upstream baseline failures, and a
+recurrence of the stale precompiled header.
+
+2026-12-14: Port iTermProgressIndicator to Swift
+
+The rounded progress bar in a file transfer's menu item. The
+file was compiled without ARC in iTerm2Shared; it moves to
+iTerm2SharedARC and is swapped there, so the port is also
+its move to ARC.  TransferrableFileMenuItemView.h now
+forward-declares the class,
+TransferrableFileMenuItemViewController.m imports the
+generated Swift header, and
+iTermDropDownFindViewController.m loses an import it never
+used.
+
+The private helpers keep their selectors as @objc private
+methods. The erase before clipping keeps NSRectFill's copy
+operation with fill(using: .copy), since a plain fill of the
+clear color would leave the corners as they were. The paths
+read bounds.size, as the Objective-C did, rather than
+CGRect's standardized width and height. The calibrated color
+after the light and dark branches of -gray and -blue was
+unreachable (darkMode is !lightMode, an appearance that
+matches neither Aqua nor Dark Aqua takes the dark branch in
+both languages, and nothing subclasses or swizzles the
+class) and is not carried over.
+
+Path: light (not trivial: T1, T2). MANUAL 5c: every caller
+is on the main thread: the initializer and setFraction: come
+only from TransferrableFileMenuItemView and
+-[TransferrableFileMenuItemViewController update], which
+FileTransferManager's transferrableFile* methods send from
+SCPFile's main-thread blocks, TerminalFile,
+ConductorFileTransfer (@MainActor) and iTermBrowserDownload
+(DispatchQueue.main.async). No thread assertion: the setter
+only stores a double, and drawing is AppKit's.
+
+Tests: 22, passing against the Objective-C and unchanged
+after the port; 17 scripted mutations each failed their own
+test.
+
+Snapshot: compare_runtime_snapshots.sh exits 1 only on an
+added readonly property opaque (TB,N,R) from override var
+isOpaque; the method list is unchanged (-isOpaque, B16@0:8,
+before and after). The comparison does not yet classify an
+override of an SDK property with a custom getter name
+(bugs.md, 2026-12-14). CHECK AGAINST THE SOURCE: nothing
+observes or swizzles the class; the _fraction ivar is
+reached by no name; -initWithFrame: and -initWithCoder: are
+inherited, because the class declares no initializer and
+fraction has a default.
+
+Bridging: the only interface type is a double; nothing to
+probe.
+
+Swift-Port: iTermProgressIndicator kind=port
+
+2026-12-14: Port iTermScrollAccumulator to Swift
+
+iTermScrollAccumulator turns scroll wheel and trackpad
+events into lines or columns to scroll for PTYTextView and
+PTYScroller. It is now a Swift NSObject subclass with the
+same class name, the same public selectors
+(deltaForEvent:increment:, legacyDeltaForEvent:increment:,
+reset) and the same isVertical (BOOL) and sensitivity
+(double) properties. The header and implementation are
+deleted; PTYScrollView.m imports the generated Swift header
+instead, and PTYTextView.m, which already did, drops the old
+import.
+
+26 characterization tests in
+ModernTests/iTermScrollAccumulatorTests.swift pin the
+arithmetic of both algorithms: per-event rounding of a mouse
+wheel at sensitivity 1, accumulation otherwise, the quick
+turnaround (unscaled delta for a wheel, scaled for a
+trackpad), the whole part taken toward zero, acceleration
+(including a negative setting treated as 0), fast and slow
+trackpad deltas, the began phase clearing the accumulator,
+momentum-only events, reset, the horizontal axis, and the
+legacy algorithm. They passed against the Objective-C and
+pass unchanged against the port; scripted mutations of the
+Objective-C made each of them fail.
+
+The nine private helpers become private Swift methods, so
+they leave the runtime class; nothing names their selectors.
+The never-used ivar _shouldAccumulate is dropped. The int
+results of round() and of rounding toward zero go through
+it_floatToInteger, so a NaN or out-of-range delta (a zero
+increment), undefined in C, clamps and is a beta assertion.
+The three public methods assert the main thread: every
+caller is AppKit event handling or view code on the main
+thread, and the methods change unsynchronized instance
+state.
+
+Snapshot: compare_runtime_snapshots.sh exits 1 only on the
+nine private helpers, which become private Swift methods and
+leave the runtime class; nothing names their selectors (the
+tool gap in bugs.md). CHECK AGAINST THE SOURCE: the ivars
+are gone and nothing reaches them by name; -init is
+inherited from NSObject; nothing observes or swizzles the
+class.
+
+Swift-Port: iTermScrollAccumulator kind=port
+
+2026-12-14: Port iTermLegacyView to Swift
+
+iTermLegacyView is the view a session draws its text into
+when the GPU renderer is off; its delegate draws the
+contents. It is now a Swift NSView subclass with the same
+class name and selectors. Hiding it still frees its layer's
+contents and showing it still asks for a redisplay, with the
+change tested against the value read before super's setter.
+The clip still uses NSIntersectionRect, which differs from
+CGRect's intersection(_:) for disjoint, edge-sharing and
+negative-size rectangles (traps.md gains that entry and one
+on setter-only overrides).
+
+The iTermLegacyViewDelegate protocol moves verbatim from the
+deleted iTermLegacyView.h into SessionView.h, because
+iTermSessionViewDelegate there inherits it and an
+Objective-C protocol cannot inherit a Swift one. The move
+rides in this commit rather than a separate extract, because
+the deleted header needs the declaration until the port
+removes it (decisions.md, 2026-12-14). SessionView.h drops
+the old import; its users already import the generated Swift
+header.
+
+The delegate stays weak and is now optional in Swift
+(nullable in the generated header), the safe direction for a
+weak property.
+
+Path: light. MANUAL 5c: every use is AppKit view work on the
+main thread. MANUAL 6: one intersection and one delegate
+send per display pass, only with the GPU renderer off; not
+hot.
+
+Tests: 14 in ModernTests/iTermLegacyViewTests.swift, passing
+against the Objective-C and unchanged after the port; three
+scripted mutation groups (no clip or CGRectIntersection, not
+flipped, the hide and show branches, every set counted as a
+change, setNeedsDisplay: not reaching NSView, a strong
+delegate) made the matching tests fail.
+testDrawRectWithoutADelegateDoesNothing was not seen
+failing.
+
+Snapshot: compare_runtime_snapshots.sh exits 1: Swift
+overrides an imported property's setter only with override
+var, which adds -isHidden and -needsDisplay getters that
+return super's value with NSView's encoding, and lists
+flipped, hidden and needsDisplay properties (decisions.md,
+2026-12-14; bugs.md). CHECK AGAINST THE SOURCE: nothing
+observes, swizzles or archives the class beyond what NSView
+does.
+
+Swift-Port: iTermLegacyView kind=port
+
+2026-12-14: Port iTermSplitViewAnimation to Swift
+
+An NSAnimation that moves one divider of a split view from a
+start position to an end position and runs a completion
+block when the progress reaches 1. The profile list uses it
+to open and close its tags pane.
+
+Path: light (not trivial: T2, five synthesized properties);
+27 body lines. MANUAL 5c: the callers, -[ProfileListView
+setTagsOpen:animated:] through -toggleTags from the tags
+buttons' actions in both Settings windows, are on the main
+thread, and the animation is nonblocking, so NSAnimation
+sets its progress on the main run loop.
+
+The completion property is optional in Swift: the header
+called it nonnull, but the initializer takes a nullable
+block and stores it, so the getter could always return nil.
+The split view stays nonnull, as the header said. The setter
+of currentProgress gains a main-thread beta assertion,
+because its body moves a divider of an AppKit view.
+
+-init, +new and -initWithDuration:animationCurve: are now
+Swift's trapping stubs, and -initWithCoder: traps by design;
+no caller makes the class any way but the designated
+initializer, and nothing archives or copies it.
+
+Tests: 26, passing against the Objective-C and unchanged
+after the port. 24 of them failed under at least one of five
+scripted mutation runs against the Objective-C;
+testClassIsAnAnimationFoundByItsName and
+testInitializerMovesNothing were not seen failing.
+
+Snapshot: compare_runtime_snapshots.sh exits 1 on one
+difference, a tool gap recorded in bugs.md: Swift can
+override NSAnimation's currentProgress setter only with
+override var, which adds a -currentProgress getter that
+returns super's value with NSAnimation's encoding, and lists
+a currentProgress property on the class. The reviewer
+checked it by hand (decisions.md, 2026-12-14). CHECK AGAINST
+THE SOURCE: nothing names the old ivars, observes or
+swizzles the class; -initWithCoder: and
+-initWithDuration:animationCurve: trap.
+
+Swift-Port: iTermSplitViewAnimation kind=port
+
+2026-12-14: Bring the Settings tests up to date with the
+tmux tooltip and GPU queue setting
+
+e656faaef ("Explain in a tooltip which tmux windows open in
+the attaching window") and 8fdcf7785 ("Share one Metal
+command queue among GPU renderers") left three tests failing
+in the whole suite.
+
+The German translation of the new tooltip addressed the user
+as "du", though the German UI uses the formal "Sie". It now
+says "in dem Sie tmux -CC ausgefhrt haben" in both
+Localizable.xcstrings and the classic window's
+PreferencePanel.xcstrings. The Hungarian translation of the
+same tooltip had the same fault ("futtattad"), though the
+Hungarian UI is formal throughout; it now says "futtatta" in
+both files.
+
+The new Settings window shows the tooltip on its synthetic
+checkbox, general.tmux.tabsInAttachingWindow, so
+SettingsToolTipTests now maps the classic
+PhonyOpenTmuxWindowsAsTabsInAttachingWindow key to that id,
+as it already does for the short-lived sessions setting.
+Removing the tooltip from GeneralPages.swift still makes the
+test fail.
+
+The Settings snapshot golden files for General and Advanced
+are regenerated: they gain the tooltip and the new "Share
+one GPU command queue among all sessions?" advanced setting,
+and nothing else.
+
+There is no file in docs/swift-migration/bugs/ for this: the
+night's starting whole suite on the new upstream code found
+the failures, and they were fixed the same night
+(decisions.md, 2026-12-14). No release note: the tooltip and
+the setting are new in this release.
+
+Swift-Port: settings-tests-behind-tmux-tooltip-and-gpu-queue
+kind=fix
+
 2026-12-13: Release the synthetic session after each screen
 frame test
 
