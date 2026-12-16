@@ -1,3 +1,596 @@
+2026-12-15: Don't crash opening a status bar popover for a
+component not on screen. Issue 13295
+
+The API's open_popover request found components the layout
+had hidden, and components in unselected tabs or buried
+sessions, then passed their view to NSPopover, which raises
+when the view is in no window. The component now declines to
+open the popover in that case, and the API answers with a
+new NOT_VISIBLE status.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-15: Keep split windows from growing with each font
+size round trip
+
+Changing one pane's font size refits the window to the tab.
+The other panes grow with the window and can gain a row or
+column, and when the font changed back the tab took the
+largest pane's size, so the window kept the extra space: +
+then 0 in a window with split panes left it bigger every
+time.
+
+The pane whose font changed is now locked while the window
+is refitted, as a pane that asks for a size with an escape
+sequence already is, so the window fits that pane and the
+other panes keep their size.
+
+2026-12-15: Keep the hover cue's underline on a Cmd-click so
+the link opens once
+
+With Quick Look on hover on, a Cmd-click on a cued link in a
+program with mouse reporting on (Claude Code, for one)
+opened the link twice. The cue's underline is also the
+Cmd-hover underline, and PTYMouseHandler withholds a click
+on an underlined link from the program. Mouse down cleared
+the cue and its underline first, so the click was reported
+and the program opened the link too.
+
+PTYTextView now asks PTYMouseHandler whether the click will
+open the link and tells the Quick Look coordinator, which
+leaves the underline in place while the hover controller
+clears the cue. The rule is shared with mouseUp, including
+the first-mouse case, so the two can't drift apart.
+
+Based on #887 by seidnerj.
+
+Co-authored-by: seidnerj
+<4147381+seidnerj@users.noreply.github.com>
+
+2026-12-15: Don't count websocket monitors as Claude Code
+background tasks
+
+Claude Code opens websocket monitors by itself for an
+artifact the session publishes (a comment watch and a
+presence connection) and lists them in the hook payload's
+background_tasks as running for the rest of the session.
+Since they never finish, a session that had published an
+artifact ended every turn at "N background tasks running"
+and never showed done. Issue 13158.
+
+The payload doesn't carry Claude Code's internal "ambient"
+flag, so recognize a websocket monitor by two marks that
+don't depend on wording, and require both: type "monitor"
+with no command, server or tool, and an ID in Claude Code's
+format for that kind ("s" plus eight characters from
+0-9a-z). The Monitor tool's websocket watches are left out
+too; like the artifact watches, they are the session waiting
+for outside events rather than doing work, and an event
+starts a turn whose Stop reports the session again.
+
+2026-12-15: Allow dragging tabs between windows when the tab
+bar is sorted
+
+A vertical tab bar grouped by Status or Directory, or
+sorted, refused every tab drag. Now tabs, selected tabs, and
+tab groups can be dragged out of it to another window or a
+new one, and dropped in it from another window. A tab
+dropped in such a bar goes last in the window's order. With
+sections it joins no group; with no grouping, where the bar
+shows the window's tab groups, it joins the group it was
+dropped inside and a dropped group nests there. Otherwise a
+tab keeps its group only if the whole group moves.
+Reordering within a sorted bar is still refused.
+
+A sorted bar keeps its display order during a drag instead
+of falling back to window order, and changes that would
+re-sort it wait until the drag ends. The tab bar sanity
+check accepts display order.
+
+A drag locked to its source bar now also unlocks once the
+pointer is more than 40 points past the window's edge along
+the bar, so a tab can be dragged straight up or down out of
+a window with a vertical bar.
+
+Also stops a bar reporting its drop slots to its delegate as
+closed tabs, which passed nil to a nonnull parameter.
+
+2026-12-15: Run the legacy URL store cleanup only once per
+database
+
+The cleanup of URL store values saved by 3.4 ran on every
+open, scanning the unindexed key column each launch and
+emptying any data that might someday be saved on that node.
+Gate it on PRAGMA user_version, which lives in the database
+file so a recreated database runs it again. Move it into a
+Swift extension, log its outcome, and correct the comment:
+the URL store saves nothing now, since links are stored in
+line attributes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-15: Log why no profiles were loaded at launch
+
+When iTerm2 starts with no usable profiles it creates a
+Default profile.  Record whether the profile list was
+missing, the wrong type, or filtered to nothing, and how
+many keys the settings domain holds, so a later debug log
+can tell a lost settings file from lost profiles. Issue
+13283.
+
+2026-12-15: fix: drop the URL store values saved by iTerm2
+3.4 before loading them
+
+iTerm2 3.4 merged the URL store's dictionary into its node's
+values. The dictionary's keys are {url, param} dictionaries.
+Since 3.5 the URL store is saved as child records, and
+nothing reads those values. Their node is never rewritten
+either, because the store's generation doesn't change, so
+they stay in restorable-state.sqlite for good.
+
+Loading the database still unarchives every node's values.
+An NSDictionary's hash is its count, so every key hashes to
+2 and rebuilding the dictionary is quadratic. A store with
+72,000 links took about three minutes. No window appears
+until loading finishes, and quitting meanwhile hangs because
+the synchronous save on quit waits for the load.
+
+Empty those values when the database is opened, before
+anything decodes them.
+
+2026-12-15: Add a button to switch a release or beta build
+to nightly builds
+
+Settings > General > Software Update in the new Settings
+window gets Switch to Nightly Builds, shown only in release
+and beta builds. After a confirmation, it runs one
+user-initiated Sparkle check against the nightly appcast.
+Nightly versions (3.7.YYYYMMDD) sort above every 3.7 release
+and beta, so Sparkle can install what it finds, and the
+installed nightly reads the nightly appcast from then on.
+
+The check is an in-memory one-shot: the feed override ends
+when the update cycle does. If the user skips the nightly,
+the skipped-version defaults Sparkle wrote are restored at
+the end of the cycle so a skipped nightly can't hide later
+release or beta updates. The button shows a notice instead
+when an update session is already in progress.
+
+There is no button for the other direction. Sparkle's
+installer refuses any update with a lower version, so a
+nightly can't install a release or beta; the confirmation
+dialog says so.
+
+Also add a runbeta-nobuild make target to run a Beta build.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-15: Let floating hotkey windows cover a Dock at the
+bottom of the screen
+
+AppKit's -constrainFrameRect:toScreen: trims windows to the
+screen's visibleFrame, which leaves out the Dock. Floating
+hotkey windows are meant to cover the Dock, and the frame
+canonicalizer lays them out that way, but AppKit trimmed
+them back: a floating Left or Right of Screen window stopped
+above a bottom Dock, and dragging its width moved it down
+45pt because the height percentage was recomputed from the
+trimmed height.
+
+A floating hotkey window that isn't full screen is now
+constrained the way AppKit does it, top edge into the area
+and too-tall frames shortened, but within the screen's
+visibleFrame plus the Dock. The area is computed without
+asking the window server, since this runs during live
+resize. AppKit passes no screen when ordering a window in
+and still trims to the window's own screen, so this does the
+same. A frame beside the area, as after its display goes
+away, is left to AppKit.  Every other window keeps AppKit's
+constraint.
+
+2026-12-15: Support animation in the kitty graphics protocol
+
+Add frame loading (a=f) from direct, chunked, file,
+temporary file and shared memory data, animation control
+(a=a), frame composition (a=c), and frame deletion (d=f and
+d=F), following kitty 0.51.1. Frames count against the image
+memory budget. Animations run while their images are drawn,
+and the feature query reports the new actions.
+
+A running animation keeps the session at its active refresh
+cadence only when its next frame is due soon. Otherwise one
+refresh is scheduled for when the frame is due, so the
+session can go idle in between.
+
+Add tests/kitty-animation-demo.sh to demonstrate the
+features.
+
+2026-12-15: Record the migration work of 2026-12-15
+
+The night: claims.md records the six commits that landed
+(three ports, three fixes) with closing checks pending,
+removes the units the closing checks of 2026-12-14 passed
+over, and saves iTermModifyOtherKeysMapper1 and
+iTermAlertBuiltInFunction for the next night with what
+remains. It also records the owner's answer on
+iTermSignatureVerifier: the orchestrator may run the Python
+runtime download check itself.  decisions.md: re-gating a
+stopped gate as a larger batch, and starting no unit after
+about 03:40. owner-queue.md: Q51, acted on, is removed.
+
+The gate now catches what the closing checks catch. The
+targeted tests and whole_suite.sh run with the nullability
+sanitizer in one shared build, whose build step the stall
+watchdog no longer covers, and the new gate_lints.py runs
+both lints on the staged Swift files; swift_ast_lints.py
+--build-dir lints a lane's files against the lane's own
+build, and a file it cannot check is reported as not
+checked, never passed. The address sanitizer stays in the
+closing checks.
+
+Nightly authors default to four, since six only lengthened
+the wait for the one build queue. closing_checks.py judges a
+swift_lints finding that a later commit fixed on the current
+files, and the starting baseline is skipped only on a run
+whose nullability verdict passed.
+
+The reflective-site registry is brought up to date with the
+code: the code database refresh of the evening of 2026-12-14
+found 11 dynamic reflective call sites it did not list, most
+of them moved or added by recent changes to master. Each now
+has an entry or an updated one, the entry for a deleted file
+is gone, the status bar's class lookup is recorded at its
+new Swift site, and moved line numbers are rewritten. It
+also gains entries for UntrustedProfileProperties and the
+semantic history caveat field. The bug ledger gains an
+unconfirmed entry for evaluators made without a scope.
+
+2026-12-15: Write the WebSocket frame tests' conversions
+with numericCast
+
+The frame builder's tests converted integers with plain
+initializers, which the type-aware lints report. A length
+known to fit is converted with numericCast, and the shift
+count is used as it is, since Swift's shift accepts any
+integer type. The tests check exactly what they checked
+before. No change to the app.
+
+Swift-Port: iTermWebSocketFrameBuilder kind=improve
+
+2026-12-15: Declare that evaluators accept a nil scope
+
+iTermGenericEvaluator's initializers and its scope property
+are nullable, and the app makes evaluators with no scope: a
+swifty string placeholder, and every status bar component
+shown in the status bar setup, which creates components with
+a nil scope. Evaluating one passes that nil through methods
+whose scope parameter was declared nonnull, and the closing
+checks' nullability run reported five of them, reached from
+the custom action component's test. The scope parameters
+along that path are now nullable. Objective-C behavior is
+unchanged.
+
+Claims (inward; the first chain is reached with nil today,
+and the other initializers receive the scope of the now
+nullable -expressionEvaluatorUsingScope: overrides):
+-[iTermGenericEvaluator
+evaluateSynchronously:sideEffectsAllowed:
+  withScope:completion:] scope        nullable  I1  passed
+  only to
+				      -expressionEvaluatorUsingScope:
+-[iTermSwiftyString
+evaluateSynchronously:sideEffectsAllowed:
+  withScope:completion:] scope        nullable  I1  passed
+  only to super
+-[iTermGenericEvaluator expressionEvaluatorUsingScope:]
+scope
+				      nullable  I1  the
+				      subclasses pass it to
+				      the initializers below
+-[iTermExpressionEvaluator
+initWithParsedExpression:invocation:scope:]
+  scope                               nullable  I1  stored
+  in _scope,
+				      which an expression
+				      with a function call
+				      later passes to
+				-performFunctionCallFromInvocation:
+				      receiver:scope:...,
+				      still declared nonnull
+				      (as before this
+				      change)
+-[iTermExpressionEvaluator
+initWithInterpolatedString:scope:],
+  initWithInterpolatedString:scope:annotateUndefinedVariables:,
+  initWithStrictInterpolatedString:scope:,
+  initWithExpressionString:scope:     nullable  I1  passed
+  to
+				      iTermExpressionParser,
+				      which only messages
+				      it, and to the
+				      designated initializer
+
+The test evaluator in SwiftyStringTextFieldRenameTests
+overrides two of these methods; its overrides now take an
+optional scope and read it with optional chaining.
+
+Swift-Port: iTermGenericEvaluator kind=annotate Swift-Port:
+iTermSwiftyString kind=annotate Swift-Port:
+iTermExpressionEvaluator kind=annotate
+
+2026-12-15: Declare that fromJsonEncodedString: can return
+nil
+
++[NSObject(iTerm) fromJsonEncodedString:] casts the decoded
+JSON to the receiver's class and returns nil when the string
+does not decode to it.  The header declared the result
+nonnull, so the nullability check in the closing checks
+reported a nil return when iTermChangeTrackingDictionary
+loads a saved entry whose key has the wrong type, which
+damaged or old saved state can hold. The result is now
+nullable.
+
+Claims: +[NSObject(iTerm) fromJsonEncodedString:] return
+nullable  O-default
+    (parsed from input; castFrom: gives nil for another
+    class)
+
+The one Swift caller, iTermChangeTrackingDictionary's
+loadFromRecord, already binds the result to an optional and
+skips the entry; only its comment, which described the false
+nonnull claim, changes. The Objective-C callers (iTermTuple
+and iTermTriple override the method and always return an
+object; a test) are unaffected. No behavior change.
+
+Swift-Port: NSObject(iTerm) kind=annotate
+
+2026-12-15: Skip saved snippets whose values have the wrong
+types
+
+A saved snippet can come from outside the app: a settings
+file edited by hand, `defaults write` (whose brace syntax
+stores every number as a string), or a JSON file imported in
+Settings > Snippets. The snippet initializer sent
+-unsignedIntegerValue to the escaping value at version 2 and
+later and passed the title, value, guid and tags on
+unchecked, so a string where a number belongs raised an
+unrecognized-selector exception, and an array or number
+where a string belongs made a snippet that failed later
+where the value was used as a string.
+
+-[iTermSnippet initWithDictionary:index:] now returns nil,
+with a DLog naming the key, when escaping (at version 2 and
+later) is not a number, when the version is neither a number
+nor a string (it has always been read with -intValue), when
+the title, value or guid is not a string, or when the tags
+are not an array of strings. Missing keys still read as
+before.  The model's loading already leaves out nil results,
+keeping the position count that derives the fallback guids
+of the snippets after it, and the import already reports a
+nil snippet as a malformed file. No other code calls the
+initializer.
+
+The two guard tests, which pass on the old code, were seen
+failing under named mutations: the version check accepting
+only numbers (testSnippetWhoseVersionIsAStringStillLoads)
+and the type check rejecting a missing value
+(testSnippetWithNoKeysStillLoads).
+
+Swift-Port:
+1-crash-snippet-saved-with-a-string-where-a-number-belongs
+kind=fix
+
+2026-12-15: Make Control-D in copy mode move down half a
+screen
+
+pageDownHalfScreen looped over the screen's full height and
+called the scroll-up helper on each step, so Control-D moved
+the cursor as far as Page Down while scrolling the view the
+opposite way. It now loops over half the height and scrolls
+down, mirroring pageUpHalfScreen. The bug predates the Swift
+port.
+
+testPageDownHalfScreen now expects two lines. Two tests are
+added: one pins the first visible line after Control-D (the
+view scrolls down), and one runs the move with two lines
+fallen off the top of scrollback (totalScrollbackOverflow of
+2). The bug's file is deleted and a release note added.
+
+Swift-Port:
+2-wrong-behavior-copy-mode-ctrl-d-moves-a-whole-screen
+kind=fix
+
+2026-12-15: Port iTermGraphTableTransformer to Swift
+
+iTermGraphTableTransformer turns the rows of the
+state-restoration database's Node table into the tree of
+graph records that restoration reads. It is now Swift, on
+the light path (qualify_unit.py: light, not trivial for T1,
+T2, T6, T8; MANUAL 3f, 5c and 7 settled by reading in the
+dossier).
+
+Characterization tests, seen passing against the Objective-C
+first, pin malformed rows (wrong item counts, wrong-typed
+columns and their defaults, undecodable data, a
+non-dictionary archive), every error's domain, code and
+text, two roots, dangling parents, cycles that do not reach
+the root, duplicate row IDs, a row replacing the root row,
+the pod's key order, the order of siblings, and the
+large-data path with a real graph database. Each new test
+was seen failing under its own mutation in one build behind
+a scratch switch.
+
+The nodes stay in an NSMutableDictionary keyed by NSNumber,
+because its enumeration order decides the order of each
+node's children.
+
++[iTermEncoderGraphRecord
+withPODs:...hasLargeData:database:], whose only caller was
+this class, now types its pod as id. Swift imports
+NSDictionary<NSString *, id> * as [String: Any], and passing
+the unarchived pod through that would rebuild it as a Swift
+dictionary: its keys reordered, canonically equivalent keys
+merged, and a non-dictionary archive lost. With id the
+object passes unchanged.
+
+Interface: -nodes: and
+-attachChildrenToParents:ignoringRootRowID:, marked for
+tests but used by none, are private Swift, so the
+out-pointer and the enumeration's stop pointer are gone.
+valueRows, never assigned and so always nil although
+declared nonnull, had no user and is dropped. -init and +new
+stay unavailable (SWIFT_UNAVAILABLE, as NS_UNAVAILABLE made
+them); nothing calls them. The generated Objective-C
+declaration matches the old header, nullability included,
+apart from the removed members. The unused path string the
+recursive builder computed for each node is gone.
+
+Snapshot: the removed methods are -nodes:,
+-attachChildrenToParents:ignoringRootRowID:, -transform and
+-valueRows (and the valueRows property); none has a caller
+or a selector reference.  Everything else is an expected
+difference of a move to Swift.
+
+Swift-Port: iTermGraphTableTransformer kind=port
+
+2026-12-15: Port iTermSignatureVerifier to Swift
+
+Checks a file against a base64 RSA signature of its SHA-256
+digest, now from CryptoKit. Base64 stays NSData's decoder,
+which accepts other malformed input than Data's.
+SecKeyCreateWithData's error and the stream read keep
+pointers (three UNSAFE(system) markers). A nil URL is still
+File not found; a nil key or signature still stops the app
+at the same step. The result is Error? (NSError *
+_Nullable). -init and +new now reach Swift's trapping stub;
+nothing calls them.
+
+Tests: 25, passing against the Objective-C and unchanged
+after the
+  port; 14 mutations in one scratch build each failed their
+  own tests.
+Snapshot: exits 1 only on four removed private helpers and a
+-dealloc
+  that only released the key.
+No thread assertion: each verifier is a local of the class
+method.  tools/run_python_runtime_e2e.sh download:
+testFetchManifestDownloadVerifyInstall passed (11 s).
+
+Swift-Port: iTermSignatureVerifier kind=port
+
+2026-12-15: Port iTermTLVEncoder and iTermTLVDecoder to
+Swift
+
+The byte codec that line metadata and external attributes
+are saved with. The encoder appends ints, unsigned ints,
+doubles, BOOLs, NSRanges and length-prefixed data at their C
+widths in little-endian order; the decoder reads them back,
+and a read past the end fails without writing or consuming
+anything. The bytes are persisted (saved state,
+arrangements, DVR), so the Swift writes and reads exactly
+the same bytes, which the new tests pin byte for byte.
+
+Path: light (not trivial: T1, T2, T6, T8); 89 body lines.
+MANUAL 3f: the -data and -finished hits are other classes'
+selectors and dictionary keys; no selector string, key-value
+coding or #selector names these classes. MANUAL 5c: every
+instance is created, used and discarded inside one function
+call (iTermMetadata.m, iTermExternalAttributeIndex.m) and
+nothing is static, so each instance lives in one context.
+MANUAL 6: not hot; reached once per line when line metadata
+is encoded or decoded, never per cell, and each call is a
+few small appends or reads.
+
+Per-line timing, CPU time per line over 500,000 lines and 3
+rounds, twice, in a standalone release-like build (clang -Os
+with ARC for the Objective-C, swiftc -O -wmo for the Swift),
+driven from Objective-C by message sends with the same calls
+iTermImmutableMetadataEncodeToData and
+iTermMetadataDecodedFromData make (encoder alloc, six
+encodes and -data; decoder alloc and six decodes): encode
+450 to 760 ns for the Objective-C against 440 to 680 ns for
+the Swift; decode 265 to 430 ns against 225 to 360 ns. The
+machine's load average was 80 to 130, so the ranges are
+wide; the Swift is no slower. A first version that sliced
+and appended to Data directly decoded about twice as slowly,
+so the Swift keeps byte arrays. In the Development test
+build (address sanitizer, Objective-C at -O0, Swift at
+-Onone), measured in a scratch XCTest loop over 200,000
+calls of the real functions, the Swift is slower:
+iTermImmutableMetadataEncodeToData 1.2 us against 4.1 us,
+and iTermMetadataDecodedFromData 1.1 us against 7.0 us,
+because unoptimized Swift does not specialize its generic
+byte helpers. Shipping builds are optimized.
+
+Behavior seen from callers, all in the safe direction: -
+-encodeData: and -initWithData: accept nil (the header said
+nonnull;
+  the Objective-C tolerated nil and wrote or read empty
+  data).
+- -[iTermTLVEncoder data] returned the encoder's own
+NSMutableData; it
+  now returns a new immutable NSData. Every caller reads it
+  once, as the last step, and never mutates it.
+- -[iTermTLVDecoder init] and +new were NS_UNAVAILABLE and
+now trap;
+  nothing calls them.
+- The private -encodeBytes:length: and -decodeBytes:length:
+are gone;
+  nothing names them.
+- The decode methods are @discardableResult, as Swift
+treated the
+  imported Objective-C methods: a caller reading an optional
+  trailing field may ignore the result, since a failed read
+  leaves the output unchanged.
+
+Unsafe constructs that remain: the five pointer parameters
+of decodeInt:, decodeUnsignedInt:, decodeRange:, decodeBool:
+and decodeDouble:, each SWIFT-MIGRATION-SHIM, because
+iTermMetadata.m and iTermExternalAttributeIndex.m, in
+Objective-C, pass the address of a local or struct field to
+fill. No C library call remains.
+
+Tests: ModernTests/iTermTLVCodecTests.swift, 28 tests, seen
+passing against the Objective-C and unchanged against the
+Swift. Each was seen failing under a mutation of its own
+method's Objective-C (30 mutations, one scratch build, one
+driver run). The tests call the decode methods through
+private inout wrappers, so the conversion to a pointer and
+its SHIM marker appear once per type.
+
+Swift-Port: iTermTLVEncoder kind=port Swift-Port:
+iTermTLVDecoder kind=port
+
+2026-12-15: Skip saved actions whose values have the wrong
+types
+
+-[iTermAction initWithDictionary:] sent
+-unsignedIntegerValue to the saved applyMode and (at version
+2 and later) escaping, and -intValue to action and version,
+without checking their types. A string there, as `defaults
+write` stores every number, or an array for action, raised
+an unrecognized-selector exception. The model reads the
+saved actions while MainMenu.xib loads, so the app died at
+every launch; an imported actions file with such a value
+crashed Settings > Actions > Import.
+
+The initializer now returns nil when a value has the wrong
+type: applyMode and escaping must be numbers, title and
+parameter strings, and action and version numbers or strings
+(strings were always read for those two with -intValue, so
+actions saved that way keep loading).  Missing values still
+read as zero or the empty string. The model already leaves
+out entries for which the initializer returns nil, and the
+import already reports a nil action as a malformed file. The
+custom action status bar component, which reads its action
+from its configuration, now shows its generic name for a
+malformed action and does nothing when clicked, where it
+used to raise the same exception.
+
+Swift-Port:
+1-crash-action-saved-with-a-string-where-a-number-belongs
+kind=fix
+
 2026-12-14: Keep edge-of-screen windows at their percentage
 size
 
