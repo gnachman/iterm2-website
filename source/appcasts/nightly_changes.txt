@@ -1,3 +1,396 @@
+2026-12-16: Fade tab progress bars into their tab so they
+read as part of it
+
+A 2pt progress bar on the top edge of a tab sat on the
+border with the tab above it, so in a vertical tab bar it
+looked like an underline of the wrong tab. Flat tab styles
+now draw a 2pt solid band that fades into the tab over
+another 6pt. The fade is a gradient mask on a host layer
+inside iTermProgressBarView, since the tab bar uses the
+view's own layer mask for clipping. A faded bar has no
+background. Tahoe's ring and the in-session bar are
+unchanged.
+
+Issue 13004
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-16: Snap window size to cells only while the user
+drags
+
+When a font change fits a split window to its tab and the
+frame is taller than the screen, AppKit trims it and asks
+the delegate to confirm the size.  windowWillResize:toSize:
+snapped that width to the active pane's cells, but a split
+window's width is no multiple of them, so the other pane
+lost a column.  Snapping now applies only during a live
+resize, which also covers windows sized as a percentage of
+the screen.
+
+2026-12-16: Move natural width to Experimental and match
+vowel-sign cells to the host
+
+The natural-width option for Devanagari and similar scripts
+is now a setting under General > Experimental in the new
+Settings window, with a Python API key and translations.
+
+With it on, a spacing vowel sign stays in its letter's cell,
+as macOS wcwidth expects, so erasing at a shell prompt
+works. Over SSH integration with framing to a host that
+isn't a Mac, it gets its own cell, as glibc expects. The
+decision is per session and reaches the parser thread
+through VT100StringConversionConfig.
+
+Runs of words can now move left into blank cells before
+them, and a run that reaches the right edge can bring its
+last word's letters up to 20% closer together before falling
+back to drawing each cell.
+
+Adds layout and cell-assignment tests and a manual demo in
+tests/natural-width-demo.txt.
+
+2026-12-16: Keep the API's tab reorder out of the sorted-bar
+drop rules
+
+The reorder_tabs API moves a tab into another window through
+the same code as a drop. Since tabs can be dropped in a
+sorted bar, that code sent a tab moved into a sorted or
+sectioned window to the end of the window's order and out of
+any group, ignoring the index the script asked for. Those
+rules now apply only to drops, which place a tab among the
+tabs the bar shows rather than in the window's order.
+
+Also makes the test of a tab joining a group in a sorted bar
+start the tab first, so it checks that the tab goes last in
+that group, and mentions horizontal bars in the release note
+about dragging past the window's edge.
+
+2026-12-16: Reduce main-thread load from tabs that retitle
+often
+
+A session reevaluates its title whenever a variable the
+title reads changes, such as its job or directory, and every
+reevaluation ran the full publish path even when the title
+came out the same: redrawing the tab, posting notifications
+and writing variables. Skip the publish when the formatted
+name is unchanged. -setNeedsUpdate still forces one publish,
+since a new delegate, profile or provider may change what
+the delegate shows.
+
+PSMTabBarCell likewise ignores a label set to its current
+value instead of scheduling a remeasure and redraw. It
+compares against the stored object value so a new cell's
+first empty label is still applied.
+
+The Cockpit and the phone's session tree relied on those
+repeated publishes to catch up on things that change without
+the session's name changing. Give each its own notification:
+- PseudoTerminal posts windowTitleDidChangeNotification
+whenever it
+  sets the NSWindow title, including the deferred set.
+- PTYTab posts titleDidChangeNotification when its title
+changes.  - PTYSession posts subtitleDidChangeNotification
+when its subtitle
+  changes.
+Both observers also watch iTermTabDidChangePositionInWindow,
+since reordering tabs changes neither their number nor any
+name.
+
+2026-12-16: Add design notes for an Advanced Copy feature
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-16: Add research notes on porting iTerm2 Buddy to
+Android
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+2026-12-16: Record the migration work of the day of
+2026-12-16
+
+The night of 2026-12-16 did not run: the night clone held an
+unpushed commit that changed an agent definition, the job's
+preflight refuses that, and the two dry runs that said so
+exited 0.
+
+nightly_start.sh --dry-run logged "a real run would exit N"
+for a condition that would stop the night and still exited
+0. On 2026-12-15 two dry runs logged that the clone's master
+changed an agent definition that was not upstream; they were
+judged by their exit status and a filtered view, the night
+was called ready, and the real run refused at midnight with
+exit 8.
+
+The dry run now records every such condition and still runs
+to the end, so one pass lists every problem. Its last line
+ends with a verdict, "dry run: verdict: a real run would
+start" or "dry run: verdict: a real run would NOT start
+(exit N): <first reason>" with a count of the others, and it
+exits 0 only when a real run would start and 13, a status no
+real run uses, when it would not. A check that stops the dry
+run itself (a bad NIGHTLY_ variable, a failed setup step, a
+signal) keeps its own status and still logs the verdict
+last, saying that it stopped when other reasons came first;
+a signal that arrives late cannot end in a start verdict.
+Every condition counts, the start window and the usage
+ceiling included, so a dry run by day sets NIGHTLY_NOW to
+the coming midnight.
+
+The dry run also counts what it used to log and ignore: a
+refusal that nightly_clone.sh status foresees for the
+refresh (for example an uncommitted change in the clone),
+and a missing clone, which exited 0.  It asks launchd
+whether the nightly job is loaded (a dry run only;
+NIGHTLY_LAUNCHD_PROBE replaces the question in tests) and
+names 15 in the verdict when it is not. Since a dry run does
+not fetch, it compares the rule files with the upstream
+commit that nightly_clone.sh status has just read when the
+clone holds it, so a night commit the owner has already
+pushed is not a refusal, and otherwise says that it compared
+with the mirror as last fetched.
+
+workflow.md section 4 and orchestration.md section 7 say to
+judge a dry run by its last line and exit status only, and
+list what a dry run cannot see.
+
+The author definition tells authors to put the steps of one
+turn into one queued job. On the night of 2026-12-15 the
+build queue was busy all night with small jobs: 37 targeted
+test runs that averaged 7.9 minutes each and waited 25
+minutes each, beside separate builds, snapshots and mutation
+runs, and each job pays a build check and a test launch
+again.
+
+claims.md: iTermModifyOtherKeysMapper1 and the alert
+built-in functions, saved by the night of 2026-12-15, landed
+by day; DirectoriesPopup is with its author, qualified
+provisionally. hot-paths.md gains iTermDoublyLinkedList, the
+recency list of iTermCache. bugs/ gains the crash of
+iterm2.get_poly_modal_alert on a combo box item or a
+checkbox default of the wrong type, found by the review of
+the alert port.
+
+2026-12-16: Port the alert built-in functions to Swift
+
+iterm2.alert, iterm2.get_string and
+iterm2.get_poly_modal_alert move from
+iTermAlertBuiltInFunction.{h,m} to
+iTermAlertBuiltInFunction.swift, with the .m-private
+iTermPolyModalItems. Each class keeps its runtime name and
+every class method its selector; the alerts stay NSAlert and
+iTermWarning as before. iTermBuiltInFunctions.m drops the
+header import (it already imports the generated Swift
+header). Project file: "pbxproj_swap.py --m
+sources/Language/BuiltInFunctions/iTermAlertBuiltInFunction.m
+--h
+sources/Language/BuiltInFunctions/iTermAlertBuiltInFunction.h
+--swift
+sources/Language/BuiltInFunctions/iTermAlertBuiltInFunction.swift".
+
+Path: light (not trivial: T1, T2, T3, T7, T8, T9) for all
+four classes; 342 implementation lines. MANUAL 3f: the
+census's text hits are other classes'
++registerBuiltInFunction. MANUAL 5c: registration runs once
+at launch on the main thread; the registered blocks run only
+from -[iTermBuiltInFunctions callFunctionWithName:...] with
+side effects allowed, which iTermScriptFunctionCall reaches
+through a dispatch_group_notify on the main queue (every
+synchronous caller passes sideEffectsAllowed:NO and gets the
+placeholder). The three methods that show an alert gain
+it_betaAssert(Thread.isMainThread): their bodies make AppKit
+windows, and every caller found is on the main thread.
+
+So that tests can inspect what the alerts show without a
+modal loop, four construction blocks were extracted verbatim
+(in the Objective-C, before the tests ran; pure_move.py
+--extract confirmed the moves) into class methods:
++alertWithTitle:subtitle:buttons:,
++warningWithTitle:subtitle:textField:windowID:,
++addComboBoxWithItems:defaultItem:stackViews:polyModalItems:
+and
++addAccessoryToAlert:buttons:checkboxes:checkboxDefaults:comboboxItems:
+textFieldParams:alertWidth:stackViews:polyModalItems:. No
+exit leaves a block.
+
+Array elements reach these methods unchecked, and a script
+can put any JSON value in them. A probe of the Objective-C
+with a number (integer, fractional, 1e20, boolean), a null,
+an array and a dictionary decided each site, and the Swift
+does the same for every one: - A button that is not a string
+gets no button, as castFrom: did.  - The text field's
+default value is set as the field's object value:
+  setStringValue: with a non-string stores it as the object
+  value, the same object and the same drawing as
+  setObjectValue: (a number 7 shows "7", 1e20 "1E+20", a
+  null "<null>"), and the result's tf_text gives that text.
+  The port as first written showed an empty field; a test
+  added for it passed against the Objective-C and failed
+  against that.
+- A placeholder that is not a string shows none (the getter
+gives nil
+  and the field draws as with no placeholder), as as? String
+  gives.
+- A checkbox title that is not a string gives an empty title
+that draws
+  as one, and the result lists "" when it is checked, as as?
+  String ?? "" gives.
+- A checkbox default is read with integerValue for a number
+or a string
+  (Swift's NSNumber.intValue is integerValue; 1e20 saturates
+  the same).  Anything else raised an unrecognized selector
+  in the Objective-C, and so does a combo box item that is
+  not a string (isEqualToString:). Both end the app in the
+  Swift with it_fatalError. The exception was never caught:
+  nothing between the block and the run loop has an @try,
+  and the app registers NSApplicationCrashOnExceptions, so
+  it crashed.
+The combo box default is compared as NSString, as
+isEqualToString: did.  polyModalCompletion: builds an
+NSMutableDictionary so its key order, which scripts see,
+stays the same on every launch.  iTermPolyModalItems.buttons
+becomes a Swift array exported as copy.
+
+Tests: 24 in
+ModernTests/iTermAlertBuiltInFunctionTests.swift, seen
+passing against the Objective-C (with the extractions) and
+against the Swift, with the nullability sanitizer. Each of
+34 mutations of the Swift (behind a scratch switch) failed
+at least one of the first 23 tests for its own reason; with
+the switch off all 23 passed. The 24th, for the elements
+that are not strings, failed against the port as first
+written (an empty text field) and passes against the
+Objective-C and the fix.  Not covered by any test (each
+needs a person to click): the modal loop and sheet of
+iterm2.alert and its result, the poly-modal alert's title,
+text, buttons and its run and result, and the sheet path
+with a real window for all three.  Snapshot: the classes
+keep their names, selectors and properties;
+iTermPolyModalItems.buttons and .checkboxes become copy, and
+the ivars become Swift storage (no code reaches them by
+name).  The generated Objective-C declarations were compared
+with the old header: the three function classes keep
+superclass NSObject and the iTermBuiltInFunction protocol;
+iTermPolyModalItems appears with copy for buttons and
+checkboxes and strong for comboBox and textField; the only
+Objective-C user, +registerBuiltInFunction in
+iTermBuiltInFunctions.m, builds.
+
+Swift-Port: iTermAlertBuiltInFunction kind=port Swift-Port:
+iTermGetStringBuiltInFunction kind=port Swift-Port:
+iTermGetPolyModalAlertBuiltInFunction kind=port Swift-Port:
+iTermPolyModalItems kind=port
+
+2026-12-16: Port iTermModifyOtherKeysMapper1 to Swift
+
+iTermModifyOtherKeysMapper1 is the key mapper used while the
+program in the terminal has turned on xterm's
+modifyOtherKeys at level 1. For each key event it decides
+whether an inner iTermModifyOtherKeysMapper reports the key
+in the CSI 27 form or an inner iTermStandardKeyMapper sends
+what it would send with modifyOtherKeys off, and forwards
+every iTermKeyMapper and iTermTmuxControlModeKeyNaming call
+accordingly. It is now a Swift NSObject subclass with the
+same runtime name, the same protocols and selectors, an
+inherited -init and an @objc weak delegate whose setter sets
+both inner mappers' delegates, so PTYSession's
+respondsToSelector:/performSelector: of setDelegate: and its
+conformsToProtocol: test behave as before. The header and
+implementation are deleted; PTYSession.m drops the import,
+and the bridging header imports iTermModifyOtherKeysMapper.h
+directly, which Swift had reached only through the deleted
+header.
+
+21 characterization tests were added to
+ModernTests/ModifyOtherKeys1MapperTests.swift (97 in all):
+Return with each modifier, control-shift with a digit as the
+unmodified character, control symbols reported in the CSI 27
+form, control- shift-underscore, U+037E, which routes as a
+semicolon, which inner mapper handles plain, keypad,
+dead-key and key-up events, key up, bypassing Cocoa, key
+equivalents, the dictionary value, bucky bits,
+control-return, inserted text, tmux key names, the runtime
+identity and setDelegate: sent by selector. They passed
+against the Objective-C and pass unchanged against the port.
+One build with a scratch mutation switch ran every test
+under 26 mutations, one per method, each returning a wrong
+value; each method's mutation made its own tests fail,
+except that replacing the inner iTermModifyOtherKeysMapper
+with an iTermModifyOtherKeysMapper2 in -init changed no
+result, because that subclass is empty; -init's work is
+covered by every test that reaches either inner mapper.  The
+control-shift digit test, added after the mutation run, was
+checked against the Objective-C's switch by reading it
+(digits 2 and 6 go to the standard mapper, every other digit
+is reported) and seen failing when the port's branch dropped
+the digit 2 exception.
+
+The private predicates lose their out parameter, which only
+ever echoed the input event, and the digit is read once,
+when the key is classified, and passed to the number
+predicate. -keyMapperDictionaryValue now asks each inner
+mapper for its own dictionary value, which performs exactly
+the calls the Objective-C made inline, in the same order,
+and needs no nil delegate passed to a nonnull C parameter.
+It fetches each value with value(forKey:) on the method's
+name, taken from #selector so the compiler checks it, so
+each inner NSDictionary comes back as it is: called directly
+from Swift it would be converted to a Swift dictionary, and
+the session's isEqual: of the saved and new values on every
+refresh would then cost about 16 microseconds. Neither inner
+mapper has a method that key-value coding would find before
+-keyMapperDictionaryValue. The port has no unsafe construct
+and no migration marker. The digit and symbol tests read the
+first UTF-16 code unit as before, and the symbol set is a
+Swift string searched with contains, which finds U+037E as a
+semicolon by canonical equivalence as the NSString search
+did. A nil passed to transformedTextToInsert:, which its one
+caller never passes, would now come back as an empty string.
+The unused private helpers -escapeString: and -mods: are
+carried over as private Swift methods; deleting them is left
+to a dead-code commit. Integer conversions state their
+intent: the key code and the digit widen with numericCast,
+and the unused -escapeString: takes the low byte of a
+printable ASCII code unit with init(truncatingIfNeeded:).
+
+Not a hot path: the mapper runs once per key event, and
+-keyMapperDictionaryValue once per refresh, when
+-[PTYSession updateConfigurationFields] builds the keyboard
+handler's digest and compares it with the saved one with
+isEqual:. A standalone model of that build and comparison
+(an Objective-C inner mapper returning the same five-key
+dictionary, the Objective-C outer mapper, and the Swift
+outer mapper; clang -O2 and swiftc -O; 100,000 refreshes,
+three runs each) costs per refresh: Objective-C 7.5 thousand
+instructions, 0.2 to 0.4 microseconds of user time; this
+port, with value(forKey:), 58 to 64 thousand instructions,
+2.5 to 2.7 microseconds; the same with -performSelector:, 56
+to 60 thousand, 2.3 to 2.5; a direct call to the inner
+mappers, 378 to 390 thousand, 15.5 to 16.5. In the
+ModernTests build (address sanitizer variant),
+-keyMapperDataForPostCocoaEvent: took 3.0 microseconds
+before and 3.4 after.
+
+The project file was changed with
+tools/swift_migration/pbxproj_swap.py --m
+sources/Keyboard/iTermModifyOtherKeysMapper1.m --h
+sources/Keyboard/iTermModifyOtherKeysMapper1.h --swift
+sources/Keyboard/iTermModifyOtherKeysMapper1.swift
+
+Snapshot: compare_runtime_snapshots.sh fails only on the
+private helpers (-keyTypeForEvent:, the eight
+-shouldModifyOtherKeysFor...:modifiedEvent: predicates,
+-escapeString:, -mods:), which become private Swift methods
+and leave the runtime class (nothing names their selectors),
+and on the delegate property's protocol list, which Swift
+writes in another order.  CHECK AGAINST THE SOURCE: nothing
+observes or swizzles the class or reaches its ivars by name;
+-init is NSObject's, inherited, since the class declares no
+initializer and every stored property has a default.  The
+generated declaration matches the old header, with the
+delegate now explicitly nullable.
+
+Swift-Port: iTermModifyOtherKeysMapper1 kind=port
+
 2026-12-15: Don't crash opening a status bar popover for a
 component not on screen. Issue 13295
 
