@@ -8,7 +8,7 @@ Allows you to start and stop a coprocess linked to the current session. <a href=
 After a session ends (e.g., because the shell exits) this menu item becomes enabled. It will re-run your profile's command in the same viewport as the terminated session.
 
 #### Session > Duplicate Session
-Creates a new session as similar as possible to the current session. The current directory is preserved and if you are using ssh integration it will connect to the same host.
+Creates a new session as similar as possible to the current session. The current directory is preserved and if you are using ssh integration it will connect to the same host. To bring the shell's exported variables and Python virtual environment as well, run <a href="documentation-utilities.html#it2-clone">`it2 clone`</a> in the session instead.
 
 #### Session > Open Autocomplete...
 Shows the autocomplete window, which offers to finish typing a word that you've begun. <a href="documentation-highlights.html">Learn more about autocomplete on highlights page</a>.

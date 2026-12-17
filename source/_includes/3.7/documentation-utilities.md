@@ -51,6 +51,7 @@ alias              Execute an alias from config file.
 app                Control iTerm2 application.
 auth               Manage authentication with iTerm2.
 clear              Shortcut for 'it2 session clear'.
+clone              Open a new session in this shell’s directory and environment.
 config-path        Show configuration file path.
 config-reload      Reload configuration file.
 handle-agent-hook  Report an AI coding agent’s hook event as the session status.
@@ -161,6 +162,28 @@ An undefined variable becomes an empty string. With `--json`, the result is adde
 ##### AI Agent Hooks
 
 `it2 handle-agent-hook` is the hook command for Claude Code and Codex CLI. It reads a hook event's JSON payload from standard input and turns it into a session status for the session the agent is running in. It's meant to be named as the hook command in the agent's hook configuration: the <a href="claude-code-integration.html">Claude Code integration</a> installer does that for you. For Codex, pass `--agent codex`; the default is `--agent claude`.
+
+<a name="it2-clone"></a>
+##### Cloning a Shell
+
+`it2 clone` opens a new tab in the same directory as the shell you run it in, with the same exported environment variables and the same Python virtual environment. It's like **Session > Duplicate Session**, which keeps the directory and host but starts a fresh shell, except that what you've exported or activated comes along too. Shell variables that aren't exported, aliases, and functions don't.
+
+Put the new session somewhere else with an option:
+
+<pre>
+it2 clone                     # A new tab (the default)
+it2 clone --window            # A new window
+it2 clone --split-vertical    # A pane beside this one
+it2 clone --split-horizontal  # A pane below this one
+</pre>
+
+It works in zsh, bash, fish, tcsh, nushell, and xonsh, and needs <a href="documentation-shell-integration.html">shell integration</a> loaded in the shell it runs in, which the new shell uses to pick up the state. In nushell and xonsh the virtual environment's variables and `PATH` come along, but its prompt and `deactivate` command don't.
+
+On a host reached through <a href="documentation-shell-integration.html#ssh-integration">SSH Integration</a>, the new session connects to the same host and starts there. SSH Integration loads shell integration on the host for you in every supported shell but tcsh; for tcsh, install it on the host by hand (see <a href="documentation-shell-integration.html">Shell Integration</a>). See <a href="#it2-ssh">Using it2 over SSH Integration</a> for how `it2` gets permission to control iTerm2 from the host.
+
+An environment too big to pass along (more than about 120 KB once encoded) can't be cloned; `it2 clone` says so and opens nothing.
+
+To clone with a keystroke, add a key mapping in **Settings > Profiles > Keys > Key Mappings** with the action *Send Text* and the text `it2 clone\n`. It types the command into the session, so press it at a shell prompt.
 
 <a name="it2-ssh"></a>
 ##### Using it2 over SSH Integration

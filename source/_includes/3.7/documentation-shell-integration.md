@@ -382,7 +382,7 @@ SSH Integration runs the `ssh` command through your login shell, so your dotfile
 SSH Integration can load shell integration on the remote host for you, without installing anything there. `it2ssh` does this by default; run `it2ssh --no-shell-integration` to skip it. An SSH profile follows its *Load shell integration automatically* setting. Shells that can't have it loaded this way (such as tcsh, and the bash 3.2 that comes with macOS) still get the rest of SSH Integration, including `it2`.
 
 #### it2 on the Remote Host
-The <a href="documentation-utilities.html#it2-ssh">`it2`</a> command-line tool works on the remote host and controls your local iTerm2, once you allow it. A command that names no session acts on the session it runs in for most `it2` commands.
+The <a href="documentation-utilities.html#it2-ssh">`it2`</a> command-line tool works on the remote host and controls your local iTerm2, once you allow it. A command that names no session acts on the session it runs in for most `it2` commands. For example, <a href="documentation-utilities.html#it2-clone">`it2 clone`</a> opens a new session on the same host, in the same directory and with the same exported variables and Python virtual environment.
 
 #### File Transfer
 **Shell > SSH > Download Files…** and the **Download using SSH Integration** context menu item download files and folders from the remote host. Dropping files into the session uploads them, as described in <a href="#upload-with-scp">Upload with scp</a>.
