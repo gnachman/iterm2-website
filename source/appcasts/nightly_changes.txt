@@ -1,5 +1,2084 @@
-2026-12-17: Match Chinese, Japanese and Thai settings search
-text as substrings
+2026-12-18: Stem settings search words in 22 languages with
+Snowball
+
+Replace the English-only Porter stemmer with Snowball's
+libstemmer_c 3.2.1 (ThirdParty/libstemmer_c, imported by
+tools/import_libstemmer.py), keeping the UTF-8 stemmers for
+the 22 app localizations Snowball covers.  Other languages
+still match word prefixes only.
+
+Words are stemmed as written, then normalized: removing
+accents first hides the suffixes stemmers know, and lost 10
+to 40% of conflations in French, Spanish, Russian,
+Ukrainian, Polish, Czech, Turkish, Hungarian and Romanian on
+Snowball's test vocabularies. A second stem of the
+unaccented word is indexed and queried so queries typed
+without accents still match. Each phrase is split into words
+once for keywords and stems, and it_normalizedTokens shares
+that splitter.
+
+2026-12-18: Record the migration work of 2026-12-17 and the
+nights that followed
+
+claims.md: the units and fixes the nights of 2026-12-17 and
+2026-12-18 landed, with closing checks pending, the
+iTermPrintGuard port that owes the perf harness, and a note
+that later commits made at the owner's request changed the
+ported settings search engine on purpose, so the interface
+closing check owed for iTermPreferencesSearch will show a
+new initializer that is not drift.
+
+decisions.md: the readings the two night sessions took.
+
+bugs.md: the KeePassXC account name test failed once more
+under load in a gate's whole suite and passed alone and on
+the rerun.
+
+macro-classification.tsv and objcxx.md: the legacy atomic
+array of weak objects is plain Objective-C now.
+
+2026-12-18: Keep the type arguments of lightweight generic
+classes ported to Swift
+
+A Swift class that Objective-C can see cannot be generic, so
+the ports of iTermResult, iTermWeakBox,
+iTermChangeTrackingDictionary and iTermBijection deleted
+every type argument from their users. This puts them back
+and adds a rule and checks so that later ports keep them.
+
+The macro iTermSwiftErasedGeneric(cls, ...), in
+DebugLogging.h, expands to the bare class, so
+`iTermSwiftErasedGeneric(iTermResult, NSNumber *) *`
+compiles as `iTermResult *` while keeping the argument in
+the source.  Swift uses carry `// SWIFT-MIGRATION-GENERIC:
+Class<args>`, and each ported class carries the marker with
+its deleted header's generic @interface line and every
+member that used a type parameter, verbatim.  The headers
+that now use the macro import DebugLogging.h. Nothing
+changes at compile or run time: only comments and type
+spellings change, and the macro was checked with two
+arguments, nested generics, nullability qualifiers and block
+parameters under -Wall -Wextra -Wpedantic -Werror.
+
+Restored from the port commits' diffs: iTermResult 35
+Objective-C sites (sources/Tasks); iTermWeakBox 4
+(iTermEventTap.h and .m, iTermBaseHotKey.m);
+iTermChangeTrackingDictionary 2 Objective-C
+(iTermURLStore.m) and 3 Swift (RestorableGenerationTests);
+iTermBijection 4 Objective-C (NSFont+iTerm.m) and 2 Swift
+(iTermBijectionNullabilityTests). Every erased site still
+exists; uses that were already bare before the ports stay
+bare. Comments the iTermResult port added to say what a
+result holds were kept only where they say more than the
+argument; the three declarations of wait callbacks now each
+say in a full sentence that the number in the result is the
+integer status.  iTermEncoderGraphRecord.h loses a @class
+iTermChangeTrackingDictionary forward declaration that
+nothing in it used.
+
+translation-rules.md section 10 states the rule, linked from
+the README index, interop.md, lifecycle.md, phase0.md,
+orchestration.md's cold start, the agent definitions and the
+skill; stage-two.md lists the four classes under "Erased
+generics"; decisions.md records the owner's decision.
+
+tools/swift_migration/erased_generics.py, run by
+gate_lints.py at every gate: `lint` treats a class as erased
+when the change removes its generic @interface from any
+Objective-C file without adding it back (or removes a macro
+use naming it), and fails a staged hunk that drops such a
+class's type argument for a bare use, and an erased class
+that stage-two.md does not list; `due` prints a notice,
+failing nothing, for each listed class with no Objective-C
+use in code outside the tests (comments and @class forward
+declarations do not count), and for the macro once nothing
+uses it. swift_lints.py accepts the new marker in its
+documented form. Run on the four port commits, the lint
+flags every hunk that held a site restored here, and nothing
+else apart from the four unlisted classes.
+
+Gate lints: the type-aware lint could not check six files,
+because the main checkout's code database (and its capture)
+is behind HEAD; in all six this change adds only comments: -
+ModernTests/RestorableGenerationTests.swift and
+  ModernTests/iTermBijectionNullabilityTests.swift: the
+  compiler failed through the bridging header on
+  iTermHDRText.h, a header the stale capture lacks.
+- sources/Infrastructure/iTermResult.swift,
+  sources/Infrastructure/iTermWeakBox.swift,
+  sources/DataStructuresAlgorithms/iTermChangeTrackingDictionary.swift
+  and sources/DataStructuresAlgorithms/iTermBijection.swift:
+  not in the file list of any captured module.
+
+Swift-Port: iTermResult kind=improve Swift-Port:
+iTermWeakBox kind=improve Swift-Port:
+iTermChangeTrackingDictionary kind=improve Swift-Port:
+iTermBijection kind=improve
+
+2026-12-18: Loosen the light path's conditions to what the
+trivial path already accepts
+
+qualify_unit.py sent nearly every unit to the full path,
+often on evidence that was not evidence. The owner approved
+loosening the conditions on 2026-12-17 (decisions.md,
+"requirements in place of full-path conditions").
+
+Tool defects fixed: - Condition 7 fails only on writes. A
+key used with no write is MANUAL.
+  A read is REQUIRES. Sending a selector that only contains
+  "rrangement" is not storage, but defining one still fails.
+- 3d skips registry entries classified NOT-REFLECTIVE and
+the
+  reflective-call rows at their sites.
+- No text-only census hit is evidence for 3f.  - 5b does not
+count callStackSymbols, isMainThread or bare NSThread
+  text, and dispatch_once is REQUIRES (a static let).
+- 4c does not count sends inside a log macro's expansion.
+
+The new status REQUIRES fails nothing. It names the check
+the port carries, and the path line lists every REQUIRES. It
+applies to: - 3a: a xib or storyboard of this project.
+Another project's xib and
+  First Responder actions stay MANUAL.
+- 3b: the sdef or a property list. A Core Data entity still
+fails.  - 3d.  - 3f: selector references and Interface
+Builder.  - 4c.  - 5b: dispatch_once.  - 7: reads.  A
+condition that is MANUAL for something to read keeps its
+requirement too: the requirement leads its evidence, and the
+path line (on every path but full), the JSON's requires list
+and --list's column name it. The author meets each
+requirement, and the reviewer blocks when one is missing
+(lifecycle.md section 3, the skill, both agent definitions).
+
+Other rule changes: - Condition 2 allows ten users, up from
+three.  - New light condition 8 carries T8's facts: an
+Objective-C subclass
+  outside the unit, archiving by another container, sends to
+  Core Data.
+- New light condition 9 is T4, pending the owner's answer on
+ARC on the
+  light path.
+- The light conditions but 1 and 5c are judged for every
+class the
+  unit's files implement, over each class's own files (its
+  category files included), not only the primary class. A
+  class whose checks cannot run makes each such condition
+  MANUAL and is named.
+- fprintf to a stream other than stderr or stdout is a write
+for 7;
+  fopen stays MANUAL. The header's known limits name the C
+  and POSIX writes 7 does not see (write, open with
+  O_WRONLY, unlink, rename, mkdir, fputs, fputc) and
+  NSFileManager selectors that create without starting with
+  "create".
+- The merged condition 2 keeps the unit's own MANUAL
+evidence beside the
+  other classes'.
+
+The trivial path changes with the light conditions it reads:
+T3 no longer fails on a stack trace, a main-thread check or
+the bare text NSThread, and T8 no longer fails on sending a
+selector that only names arrangements. Those were false
+evidence on either path.
+
+The bugs.md entry on classify.txt printing light for a
+multi-class file that a single run puts on the full path is
+removed: the light conditions are now judged for every class
+of the file, and ARC is condition 9.
+
+Re-sweep of every unit on the database of 2026-12-16, made
+before the review's changes (the database copy is gone;
+about 39 of the light units gain a requirement on a MANUAL
+condition, estimated from the stored evidence: 3f 28, 7 9,
+3a 3, 5b 2): - Of 672 units: 136 light, 535 full, 1 trivial.
+- Before the change: 8 light, 662 full.  - Predicted (with
+the subclass, Core Data and ARC conditions): 132 light.  -
+Five units are light against the prediction. In three, a
+timer is
+  MANUAL and dispatch_once no longer fails. In one, a helper
+  send only reads. In one, a key is used with no write.
+- Two are full against the prediction, because the users of
+every class
+  in their files are now counted together.
+
+Tests: tests/test_qualify_unit.py expectations follow the
+rule where it changed (3a, 3b, 3d, 3f and 4c are REQUIRES;
+condition 2 uses an eleven-user fixture; iTermQProfileKey is
+MANUAL on 7; iTermQRel, which manages its own memory, is
+full on 9). New fixtures and tests, each seen failing under
+a named mutation of qualify_unit.py, run once per mutation
+against one fixture build: - M1, STORAGE_WRITE_SELECTOR
+matches every selector:
+  test_a_read_of_user_defaults_is_a_requirement_and_a_write_fails
+- M2, a sent selector containing "rrangement" fails 7:
+  test_sending_a_selector_that_mentions_arrangements_stores_nothing
+- M3, a profile key use fails 7:
+  test_a_profile_key_used_with_no_write_is_manual
+- M4, NOT-REFLECTIVE entries are not skipped:
+  test_a_site_the_registry_calls_not_reflective_is_not_evidence
+- M5, NSTHREAD_NOT_THREADS empty:
+  test_a_stack_trace_and_a_main_thread_check_are_not_thread_use
+- M6, ONCE_TEXT matches nothing:
+test_dispatch_once_is_a_requirement - M7, LOG_MACROS names
+no macro:
+  test_a_send_inside_a_log_macro_in_dealloc_is_not_work
+- M8, condition 8 ignores subclasses:
+  test_an_objective_c_subclass_fails_the_light_path and
+  test_every_failable_condition_fails_alone_on_its_fixture
+- M9, other classes of the unit are not judged:
+  test_another_class_of_the_file_named_in_a_xib_is_a_requirement_of_the_unit
+- M10, MAX_USERS 11: test_ten_users_pass_and_eleven_fail and
+  test_every_failable_condition_fails_alone_on_its_fixture
+- M11, requires() adds no line:
+  test_each_requirement_is_printed_and_listed_and_fails_nothing
+  and test_dispatch_once_is_a_requirement
+- M12, a resource text match stays evidence:
+  test_a_text_match_in_an_app_resource_is_not_evidence
+- M13, condition 9 always passes:
+  test_every_failable_condition_fails_alone_on_its_fixture
+  and test_classify
+- M14, condition 8 ignores Core Data sends, and M15, a Core
+Data entity
+  is REQUIRES:
+  test_every_failable_condition_fails_alone_on_its_fixture
+- B1a, a MANUAL drops its requirement:
+test_interface_builder_and_registry
+  and
+  test_a_requirement_is_kept_when_the_same_condition_is_also_read
+- B1b, merging classes drops a MANUAL's requirement:
+  test_interface_builder_and_registry
+- B1c, B1d and B1e, the JSON, --list and text list
+requirements by
+  status only:
+  test_a_requirement_is_kept_when_the_same_condition_is_also_read
+  (and test_interface_builder_and_registry for B1c)
+- R1, users not combined across classes:
+  test_the_users_of_every_class_of_the_file_are_counted_together
+- R2, db_base_manual leaves a REQUIRES alone:
+  test_db_base_manual_makes_a_requirement_manual_and_keeps_it
+- R3, OWNERSHIP_HINT matches nothing:
+  test_list_judges_arc_ownership_by_its_text_prefilter
+- R4, fopen not seen; R4b, fprintf to stderr counted; R4c,
+fprintf not
+  seen: test_fopen_is_read_and_fprintf_to_a_file_writes
+- N3, 5a judged for the primary class only:
+  test_another_classs_category_file_is_judged
+- N4, a class whose checks cannot run is dropped:
+  test_a_class_of_the_unit_whose_checks_cannot_run_is_named_and_manual
+- N1, every NSThread send is thread use:
+  test_thread_checks_that_are_not_concurrency_leave_the_trivial_path_open
+- F1, the path line lists requirements only when light:
+  test_each_requirement_is_printed_and_listed_and_fails_nothing
+- F3a and F3b, condition 8 ignores NSCoding adoption, or a
+coder method,
+  by another container in the unit's files:
+  test_archiving_by_another_container_in_the_units_files_fails_condition_8
+
+2026-12-18: Gate full-path step commits without a whole
+suite, and shorten queue waits
+
+A full-path step commit (test, annotate, arc, undynamic,
+extract, decxx, explicit) is now gated by the build, the
+unit's targeted tests with -nullability and gate_lints.py.
+The whole suite runs at the unit's port gate, and still on
+the light path's commit and on tool, fix and improve commits
+that change app or test code. On the run of 2026-12-16, 23
+whole suites took 6.8 hours of the build queue, and 11 ports
+took 43 commits each with its own whole suite. A step that
+breaks a test outside its unit is caught by the next whole
+suite of any gate or by the closing checks' combined run;
+when a gate's whole suite fails because of an earlier step
+commit of any unit, that step is fixed by a new commit of
+its unit and the gate is run again. The owner approved this
+on 2026-12-17. README.md, lifecycle.md, orchestration.md,
+workflow.md, test-speed.md, test-tiers.md, the skill and the
+night prompt state it; decisions.md records it and amends
+the older rows.
+
+All 15 queue jobs of that run that ended with status 143
+were stopped with build_queue.py stop; none was a timeout, a
+stall guard or a hung snapshot (the long "snapshots" never
+left the queue; a snapshot that gets the queue takes 2 to 9
+minutes). Three were stopped unrun because a subagent's
+foreground command is moved to the background after 180
+seconds whatever its timeout, so a 540 second wait never
+returned and authors ended their turns and were made to hand
+back. build_queue.py wait now waits 170 seconds by default
+(WAIT_SECONDS), and the agent definition, lane instructions,
+orchestration.md and night prompt say so.  Six ran on after
+their first step failed: the author definition now asks for
+scripts that stop at their first failed step. Five were the
+orchestrator's restarts of a waiting gate, which lose the
+gate's place in the queue; bugs.md records that with a
+proposed fix.
+
+Tests: test_build_queue.py's new
+test_wait_returns_before_a_subagent_s_bash_tool_moves_it_to_the_background
+fails under the mutations WAIT_SECONDS = 540 and default=540
+in the wait parser; test_nightly_start.py's per-commit
+whole-suite test fails with the prompt's old "Light and full
+code commits pass" sentence, and its build-queue test fails
+with the prompt's old 540 seconds.
+
+2026-12-18: Port iTermSSHHelpers to Swift
+
+iTermSSHHelpers, which lists the ssh config files iTerm2
+reads and makes an NMSSH config resolver over them, was an
+Objective-C class with three class methods and no state. It
+is now a Swift NSObject subclass with the same runtime name
+and selectors: +defaultConfigFiles, +resolver and
++resolverForFiles:, whose Swift name stays
+resolver(forFiles:). The class is not final and resolver()
+calls resolver(forFiles:) and defaultConfigFiles() through
+self, as the Objective-C sent them to self.  No subclass
+exists in either language.
+
+Bodies: - defaultConfigFiles binds the application support
+directory, which
+  NSFileManager+iTerm.h leaves unannotated (Swift sees
+  String!) and which is nil when the directory cannot be
+  found or created. The Objective-C tested the length of
+  [nil stringByAppendingPathComponent:], which is zero only
+  for nil (any directory, even "", gives a non-empty path),
+  so binding the optional is the same test. The path is
+  still built with NSString's appendingPathComponent and
+  expandingTildeInPath, which String lacks. The length test
+  on the expanded ~/.ssh/config is dropped: that string is
+  never empty (it is returned unchanged when there is no
+  home).
+- resolver(forFiles:) sets the same log handler, which
+writes
+  ssh config: <message> to DLog and captures nothing.
+
+Row 2 of the dossier (a nil application support directory
+gives three files) is out of the tests' reach, since the
+test host always has the directory, so it was checked by a
+temporary change (lifecycle.md section 1, "Verifying runtime
+behavior", item 2), in a scratch build never staged:
+defaultConfigFiles read the directory into an optional and
+set it to nil when SSHHELPERS_NIL_APPSUPPORT was in the
+environment, and a scratch test, testScratchRow2 in
+SSHConfigLookupTests, logged the list and asserted its
+count. Both runs used the same build with -nullability.
+Switch off: 4 files, iTerm2's ssh_config under the per-run
+test suite's application support directory first, Verdict
+PASS. Switch on (TEST_RUNNER_SSHHELPERS_NIL_APPSUPPORT=1): 3
+files, ~/.ssh/config expanded, /etc/ssh/ssh_config and
+/etc/ssh_config, with isUserConfig true, false, false,
+Verdict PASS. The switch and the test were then removed and
+the clean tree rebuilt.
+
+Threads: no thread assertion. The methods run on SCP
+transfer threads and on whatever thread builds a
+ParsedSSHArguments, and touch no shared state
+(concurrency.md section 9: no single thread to assert).
+
+The header is deleted, so SCPFile.m drops its import of
+iTermSSHHelpers.h (it already imports
+iTerm2SharedARC-Swift.h) and the bridging header drops its
+line. iTermHostnameFinder.swift is unchanged. The project
+file was changed by pbxproj_swap.py. The dossier is deleted,
+as this is the unit's last commit.
+
+Generated declaration (iTerm2SharedARC-Swift.h) against the
+old header: +defaultConfigFiles returns
+NSArray<NMSSHConfigFile *> * _Nonnull, +resolver and
++resolverForFiles:(NSArray<NMSSHConfigFile *> * _Nonnull)
+return NMSSHConfigResolver * _Nonnull, as the header said
+under NS_ASSUME_NONNULL; the header's NS_SWIFT_NAME is not
+needed, since Swift callers see the Swift name directly. It
+also declares -init, which NSObject's -init served before.
+
+Bridging probe: the only parameter, files, was
+NSArray<NMSSHConfigFile *> * nonnull and is now
+[SSHConfigFile]; its only Objective-C caller is +resolver
+itself, now Swift, and SCPFile.m sends only +resolver, so no
+Objective-C code passes an array that the thunk must bridge.
+
+Runtime snapshot (compare_runtime_snapshots.sh, against the
+dossier's before.txt): PASS, the class moved to Swift
+identical in meaning. The three class methods keep their
+encodings (@16@0:8, @16@0:8, @24@0:8@16); -init is now
+listed, also implemented by NSObject. The two CHECK AGAINST
+THE SOURCE lines, answered: - Swift callers bypass key-value
+observing and swizzling: the class has
+  no property and no instance state, and the census found no
+  key-value coding, observation, swizzle, selector string or
+  runtime call naming the class or its selectors; nothing to
+  mark dynamic.
+- -init is in the Swift class: it is NSObject's real -init,
+inherited
+  because the class declares no initializer and has no
+  stored property, not a trapping stub; +new and
+  [[iTermSSHHelpers alloc] init] still work as before
+  (nothing calls them).
+
+Evidence: tools/build.sh succeeded with no warning in the
+log; the unchanged ModernTests/SSHConfigLookupTests (22
+tests) pass with -nullability, Verdict: PASS. gate_lints.py:
+Gate lints: PASS.
+
+Unsafe constructs: none.
+
+Swift-Port: iTermSSHHelpers kind=port
+
+2026-12-18: Add characterization tests for iTermPrintGuard
+
+ModernTests/iTermPrintGuardTests.m pins how the guard
+decides whether a session may print: a guard disabled by a
+warning refuses without reading its clock or warning; a nil
+profile, Disable Printing set to NO and a profile without
+the key allow printing, while @YES and the strings YES and
+true refuse without a warning; a call that will not print
+never warns and is not recorded as an attempt; two attempts
+less than 30 seconds apart warn and exactly 30 seconds apart
+do not, the first attempt being measured from time 0 of the
+clock; refused attempts are not recorded; the warning's
+heading, message, button order, identifier, missing
+accessory view and missing suppression checkbox; Allow
+prints and warns again within 30 seconds; a cancelled
+warning prints; Disable Temporarily refuses until the block
+scheduled 300 seconds later runs, and that block does not
+keep the guard alive; Disable Permanently stores @YES as
+Disable Printing in the shared profile named by the original
+GUID before the session's own GUID, schedules nothing and
+keeps refusing.
+
+The tests replace the guard's clock and its delayed-work
+scheduler, so none depends on real time, and answer every
+warning with a handler, so no alert is shown. A scheduled
+block is run through a helper that fails the test, instead
+of calling nil, when nothing was scheduled. The handler, the
+shared profiles a test adds and the saved profile list in
+the user defaults are put back when each test ends. The
+class is declared in the test file rather than imported, so
+the tests build against an implementation with no
+Objective-C header. The test for an unknown GUID under
+Disable Permanently comes from the fix before this commit
+and is unchanged.
+
+The file is in ModernTests, a synchronized root group, so
+the project file does not change.
+
+Each new test passed with the mutation switch off and failed
+under a mutation of iTermPrintGuard.m, all twenty compiled
+into one build and chosen at run time, with no sanitizer
+report: - M1, the disabled check skipped: the disabled-guard
+test, Disable
+  Temporarily, Disable Permanently (stores), refused
+  attempts and the unknown-GUID test.
+- M2, the profile check inverted: the three profile tests
+and every
+  test that expects printing to be allowed.
+- M3, willPrint ignored: the will-not-print test, the
+nil-profile and
+  profile-without-key tests, Disable Temporarily.
+- M4, <= for <: thirty seconds apart, first attempt from
+time 0.  - M5, the last attempt not recorded: less than
+thirty seconds apart,
+  Allow warns again, refused attempts.
+- M6, the attempt recorded before the disabled and profile
+checks:
+  refused attempts, the disabled-guard test, Disable
+  Temporarily.
+- M7 (identifier), M8 (nil heading), M19 (silenceable type,
+so a
+  suppression checkbox), M20 (second and third buttons
+  swapped): the warning contents test.
+- M9, Allow refuses: Allow warns again (and three tests
+whose warned
+  attempt expects YES).
+- M10, an unknown selection refuses: the cancelled warning
+test.  - M11, a 299 second delay; M13, the block not
+re-enabling: Disable
+  Temporarily (M13 also refused attempts).
+- M12, Disable Temporarily not disabling: Disable
+Temporarily, the
+  disabled-guard test, refused attempts.
+- M14, the block holding the guard strongly: the block does
+not keep
+  the guard alive.
+- M15, nothing stored; M16, the session's GUID looked up
+first: prefers
+  the original GUID (M15 also the stores test).
+- M17, Disable Permanently also scheduling; M18, Disable
+Permanently
+  not disabling: the stores test and the unknown-GUID test.
+The mutations were then removed, and the tests passed again
+with the nullability sanitizer (Verdict: PASS).
+
+Swift-Port: iTermPrintGuard kind=test
+
+2026-12-18: Add characterization tests for iTermSSHHelpers
+
+Three tests in SSHConfigLookupTests pin what the existing
+tests left open: iTerm2's own ssh_config is exactly the file
+of that name in the application support directory, not
+merely a path ending in /ssh_config; +resolver reads exactly
+the default config files in order; and every resolver gets a
+log handler. The resolver's file list is a private stored
+property of NMSSHConfigResolver and is read with Mirror, so
+no real config file is read. Each test was seen passing
+against the Objective-C and failing under its own mutation
+(the iTerm2 file moved to a subdirectory, +resolver dropping
+the last file, no log handler set), all three in one build
+behind a run-time switch.
+
+The dossier gains its Tests section and the runtime
+snapshot, and is shortened to stay within its cap.
+
+Swift-Port: iTermSSHHelpers kind=test
+
+2026-12-18: Add the dossier for iTermSSHHelpers
+
+The full-path dossier for iTermSSHHelpers, the three class
+methods that list the ssh config files iTerm2 reads and
+build an NMSSHConfigResolver over them for SCP and for the
+SSH integration's hostname lookup. The qualifying checks
+printed full (not trivial: T8), with FAIL 7 and MANUAL 2,
+3d, 3e, 3f, 4g and 5c, each MANUAL settled in the dossier by
+reading. FAIL 7 stands: -[NSFileManager
+applicationSupportDirectory] reads the process-wide suite
+name, not a user default, and creates the application
+support directory; the unit itself stores nothing.
+
+No preparation commit is planned: the header is annotated
+and ARC, and the unit has no dynamic dispatch, C++ or
+strict-set warning.
+
+Swift-Port: iTermSSHHelpers kind=dossier
+
+2026-12-18: Port iTermStatusBarLayoutAlgorithm to Swift
+
+The abstract root of the status bar layout algorithms moves
+to iTermStatusBarLayoutAlgorithm.swift and keeps its runtime
+name with @objc. Its subclasses
+(iTermStatusBarBaseLayoutAlgorithm and, under it, the stable
+and tightly packed algorithms) were already Swift, so no
+Objective-C class subclasses it. The .h and .m are deleted;
+iTermStatusBarComponent.h, iTermStatusBarLayout.h and
+iTermStatusBarViewController.h, which needed only the
+setting enum, import iTermStatusBarLayoutAlgorithmSetting.h
+instead, and iTermStatusBarViewController.m drops the import
+(it already imports iTerm2SharedARC-Swift.h). The setting
+header stays. The dossier is deleted.
+
+What Objective-C and the subclasses reach is kept: - The
+factory keeps its selector,
+  +layoutAlgorithmWithContainerViews:mandatoryView:statusBarWidth:setting:removeEmptyComponents:,
+  and the Swift name the annotate commit gave it,
+  makeLayoutAlgorithm(containerViews:mandatoryView:statusBarWidth:setting:removeEmptyComponents:).
+  It returns iTermStatusBarLayoutAlgorithm? where the header
+  said nullable instancetype; nothing sends it to a
+  subclass, and the encoding is unchanged.
+- The designated initializer keeps its selector, which Base
+overrides
+  unchanged; mandatoryView is a strong, readonly `let` and
+  removeEmptyComponents a readwrite Bool.
+
+Translation notes: - The factory's switch has `@unknown
+default: return nil` for a setting
+  that names no algorithm (a hand-edited profile), as the
+  Objective-C fell out of its switch to return nil.
+- +alloc asserted (assert(NO), fatal in every build) when
+sent to the
+  root class. Swift cannot define +alloc (traps.md, new
+  entry), so the check moves to the initializer, after
+  super.init(), as an it_assert that the instance is not of
+  the root class: still fatal in every build, now at
+  initialization rather than allocation, and also for a root
+  instance made from Swift. Nothing makes one.
+- -visibleContainerViews on the root class was assert(NO)
+and is
+  it_fatalError, fatal in every build as before; every
+  subclass overrides it through Base.
+- No thread assertion: no body depends on the thread, and
+the dossier
+  found the one app entry on the main thread only by its
+  callers.
+No unsafe construct remains. No user-visible string changes.
+
+Census (dossier, entry_points.py class): the factory is
+called by
+  iTermStatusBarViewController.m and tests; the initializer
+  by the factory, Base's super.init and tests;
+  -mandatoryView by Base and Stable; -removeEmptyComponents
+  by Base. No KVC, xib, registry or selector-string reach to
+  the ivars or to +alloc.
+
+Tests: the seven test classes of the test commit
+  (iTermStatusBarLayoutAlgorithmTests,
+  StatusBarNullabilityTests,
+  iTermStatusBarBaseLayoutAlgorithmTests,
+  iTermStatusBarBaseLayoutAlgorithmWidthTests,
+  iTermStatusBarBaseLayoutAlgorithmObjCTests,
+  iTermStatusBarStableLayoutAlgorithmTests,
+  iTermStatusBarTightlyPackedLayoutAlgorithmTests),
+  unchanged: 81 tests pass against the Swift with
+  -nullability (Verdict: PASS), the same 81 that passed
+  against the Objective-C.
+Build: tools/build.sh succeeded with no warning from the
+code.  Snapshot: compare_runtime_snapshots.sh exits 1 (FAIL)
+on one
+  difference, the removed +alloc (above). Base, Stable and
+  TightlyPacked are identical before and after. Otherwise
+  identical in meaning. CHECK AGAINST THE SOURCE: no member
+  is observed with key-value observing or swizzled (census),
+  so none is dynamic; the ivars _mandatoryView and
+  _removeEmptyComponents are gone, and nothing reaches them
+  by name (no KVC, xib or runtime ivar lookup); -init is now
+  Swift's trapping stub where it was NSObject's, as traps.md
+  (-init marked NS_UNAVAILABLE) says, and with it +new and
+  -init sent to the subclasses: the header made both
+  unavailable and nothing calls them;
+  -initWithContainerViews:mandatoryView:
+  statusBarWidth:removeEmptyComponents: is declared by the
+  class, not a stub.
+Generated declaration (iTerm2SharedARC-Swift.h) against the
+old
+  header: the same superclass, properties (mandatoryView
+  nullable, readonly, strong; removeEmptyComponents),
+  factory selector and parameter types with a nullable
+  result typed iTermStatusBarLayoutAlgorithm * instead of
+  instancetype, the designated initializer,
+  -visibleContainerViews, and -init and +new unavailable.
+Lints: gate_lints.py, Gate lints: PASS (0 findings, 0 not
+checked).
+
+Swift-Port: iTermStatusBarLayoutAlgorithm kind=port
+
+2026-12-18: Add characterization tests for
+iTermStatusBarLayoutAlgorithm
+
+The new iTermStatusBarLayoutAlgorithmTests pin what the
+abstract root of the status bar layout algorithms does on
+its own: the factory returns nil for a setting it does not
+know (2 and UInt.max), as a hand-edited profile can hold;
+the initializer keeps the identical mandatory view and makes
+none mandatory when none is given, for both settings; and
+the empty-component flag reads back as given and the setter
+changes it. The tests call the factory by its Swift name, so
+they run unchanged against the planned Swift port.
+
+StatusBarNullabilityTests no longer imports the unit's
+header, which the port deletes. It imports the setting
+header and sends the factory through local protocols to the
+class looked up by name, since a local interface would clash
+with the real one that iTermStatusBarTextComponent.h imports
+through iTermStatusBarComponent.h until the port.
+
+Each test was seen failing under a mutation of
+iTermStatusBarLayoutAlgorithm.m, all compiled into one build
+behind a run-time switch, whose run with the switch off
+passed: unknownStable (an unknown setting makes a stable
+algorithm) fails the nil-factory test; stableNil (the stable
+setting gives nil) fails the changed
+StatusBarNullabilityTests test; dropMandatory and
+firstAsMandatory (the first container view stored as the
+mandatory one) fail the identical mandatory view test;
+firstIfNone fails the no-mandatory-view test; invertFlag
+fails the flag read-back test; setterNoop fails the setter
+test. The dossier's Tests section, rows and plan now
+describe this change.
+
+Swift-Port: iTermStatusBarLayoutAlgorithm kind=test
+
+2026-12-18: Port iTermShortcutsViewController to Swift
+
+Port sources/Settings/iTermShortcutsViewController.{h,m} to
+iTermShortcutsViewController.swift, whole file, and delete
+the dossier, since this is the unit's last commit.
+PreferencePanel.m already imports iTerm2SharedARC-Swift.h,
+so its import of the deleted header is removed; its IBOutlet
+ivar of the class's type now compiles against the generated
+declaration. The xib is not edited. The project file was
+changed with pbxproj_swap.py.
+
+Translation notes:
+
+- The class is @objc(iTermShortcutsViewController), so
+PreferencePanel.xib
+  finds it by its bare name, NSStringFromClass (the
+  inherited -documentOwnerIdentifier) is unchanged, and
+  String(describing:) of its type, which the settings
+  snapshot tests use, is the same name.
+- It declares no initializer and every stored property
+defaults to nil,
+  so it inherits -initWithNibName:bundle: and
+  -initWithCoder: as real overrides. The nib makes the pane
+  with -init, which reaches the superclass's
+  -initWithNibName:bundle: and so -commonInit once, as
+  before; the class does not call -commonInit itself.
+- The five outlets are strong optional @IBOutlet properties
+with the
+  Objective-C names _tabView, _actionsViewController,
+  _snippetsViewController, _actionsView and _snippetsView,
+  set by the nib's key-value coding through their new
+  accessors where it used to set the ivars directly. Their
+  Swift names drop the underscore; the tab view's is
+  tabViewOutlet, because tabView() is the overridden method.
+  They are not dynamic: nothing observes them with key-value
+  observing or swizzles them, and key-value coding needs
+  only @objc.
+- -awakeFromNib still does not call super (only NSObject
+implements it
+  above this class).
+  defineControlsInContainer:containerView: takes a nonnull
+  container view, so a call is skipped when its container
+  outlet is nil. With a container outlet missing, the
+  Objective-C passed nil and the editor still loaded its
+  view, subscribed to its model and added its search
+  document; the Swift skips that editor's setup entirely.
+  Not reachable: the nib connects both outlets, and the
+  tests check both containers.
+- The reveal method matches the document's identifier
+against the two
+  keys in one switch, which keeps the order and results of
+  the two ifs.  Both keys are ASCII constants, so String ==
+  gives what isEqualToString: gave. The flag is true exactly
+  when the selected inner tab's identifier is not the target
+  (the fixed behavior); with no tab view or no selection it
+  is true, as messaging nil gave !NO. A nil document gives
+  nil and changes nothing, as before. A tab item identifier
+  that is not a string compares unequal in Swift where the
+  Objective-C would have raised; the nib's identifiers are
+  strings.  Document and query are optional parameters
+  overriding the unannotated protocol's implicitly unwrapped
+  ones. The flag pointer stays implicitly unwrapped, with a
+  SWIFT-MIGRATION-IUO marker, so that a NULL pointer traps
+  where the Objective-C wrote through NULL; the only caller
+  passes the address of a local.
+- Unsafe construct kept: the BOOL * parameter, imported as
+  UnsafeMutablePointer<ObjCBool>!, is forced by the
+  Objective-C protocol iTermSearchableViewController and
+  read by PreferencePanel.m. It needs no marker in the
+  override's signature; the one write through it carries
+  SWIFT-MIGRATION-SHIM. No pointer is stored or returned.
+- No thread assertion: nib loading, AppKit and
+PreferencePanel's
+  event handlers call every method; the bodies touch only
+  AppKit objects, whose main-thread rule AppKit already
+  states.
+
+Runtime snapshot comparison (compare_runtime_snapshots.sh,
+before.txt from the dossier against after.txt, Development
+arm64 ASan, with iTermPreferencesBaseViewController, which
+is unchanged): FAIL only on these differences, each
+accounted for: - Added the ten accessors -_tabView,
+-set_tabView: and the like, and five
+  strong nonatomic properties with those names: the outlets
+  are now Swift properties, as above.
+- Same selectors and encodings for -awakeFromNib (v16@0:8),
+-minimumWidth
+  (d16@0:8), -tabView (@16@0:8) and
+  -searchableViewControllerRevealItemForDocument:forQuery:willChangeTab:
+  (@40@0:8@16@24^B32); no duplicates.
+- CHECK AGAINST THE SOURCE, each answered:
+  - Swift callers bypass key-value observing and swizzling
+  for members
+    not marked dynamic: no Swift code calls these members;
+    the class is neither observed nor swizzled (census: no
+    KVO or registry entry).
+  - The Objective-C ivars _tabView, _actionsViewController,
+    _snippetsViewController, _actionsView and _snippetsView
+    are gone: the only things that named them are the xib's
+    outlet connections and the tests' value(forKey:), both
+    of which now reach the accessors of the same names (git
+    grep -w over the tree; no runtime ivar call, no
+    obj->ivar).
+  - -initWithCoder: and -initWithNibName:bundle: are in the
+  Swift class:
+    inherited designated initializers, not stubs (no
+    initializer is declared and every stored property has a
+    default), and the tests load the real nib, which reaches
+    -initWithNibName:bundle: through -init.
+- Expected differences of a move to Swift: the storage named
+after the
+  Swift properties, with Swift ownership, and no strong ivar
+  layout.
+
+Generated declaration (iTerm2SharedARC-Swift.h) against the
+old header, which declared only the class: the same class
+name and superclass; newly visible are the five nullable
+strong IBOutlet properties, -awakeFromNib, -tabView
+(nullable), -minimumWidth, the reveal method with a nullable
+document, query and result and a BOOL * _Null_unspecified
+flag, and the two inherited designated initializers. The
+reveal tests pass the flag through the Objective-C entry
+point (the pane is typed as the Objective-C superclass, so
+the call goes through objc_msgSend), from true to false and
+from false to true.
+
+Tests: the 14 tests of iTermShortcutsViewControllerTests,
+unchanged, with SettingsSnapshotTests and
+SettingsStateSnapshotTests (17 tests), passed against the
+Swift with -nullability (Verdict: PASS). tools/build.sh
+succeeded with no warning.
+
+Swift-Port: iTermShortcutsViewController kind=port
+
+2026-12-18: Port iTermWeakBox to Swift
+
+iTermWeakBox, which holds one object weakly so that the
+event tap's observer list and the legacy atomic array of
+weak objects can list objects without keeping them alive,
+was an Objective-C lightweight generic class with a category
+on NSMutableArray. It is now a final Swift NSObject subclass
+in sources/Infrastructure/iTermWeakBox.swift with the same
+runtime name, the same +boxFor:, the same readonly object
+property and the same private -initWithObject:, and an
+NSMutableArray extension with the same two selectors,
+-removeWeakBoxedObject: and -pruneEmptyWeakBoxes. The
+project file change was made with pbxproj_swap.py.
+
+The object is stored as a weak AnyObject, so an object from
+Objective-C is not bridged and the box holds, and compares
+by identity, the very object it was given. +boxFor: and
+-removeWeakBoxedObject: take optionals where the header said
+nonnull, because the Objective-C tolerated nil: a box for
+nil holds nil, and removing nil removes the first box whose
+object has been freed. The array methods stop with
+it_fatalError on an element that is not a box; the
+Objective-C sent such an element -object and raised unless
+it answered. Every element any caller adds is made by
++boxFor:. -init and +new, which the header marked
+NS_UNAVAILABLE and nothing calls, now trap where they gave
+an empty box.
+
+Generated declaration against the old header: the class is
+iTermWeakBox : NSObject with `@property (nonatomic,
+readonly, weak) id _Nullable object`, `+ (iTermWeakBox *
+_Nonnull)boxFor:(id _Nullable)` (was instancetype, the same
+for a class that cannot be subclassed from Objective-C) and
+-init and +new unavailable; the category is
+`-removeWeakBoxedObject:(id _Nullable)` and
+`-pruneEmptyWeakBoxes`. The generic parameter is gone, the
+rest is unchanged.
+
+Bridging probe (a scratch test, not committed, run once with
+-nullability): a constant string, a constant number, a
+mutable string and a dictionary each came back from
++boxFor:'s box as the very same pointer and were removed by
+-removeWeakBoxedObject:; an equal but distinct mutable
+string was not removed; +boxFor:nil gave a box of class
+iTermWeakBox whose object is nil.
+
+A Swift class visible to Objective-C cannot be generic, so
+the type arguments are gone from every user: iTermEventTap.h
+(which now forward-declares the class with @class instead of
+importing the header), iTermEventTap.m and
+iTermBaseHotKey.m. NSArray+iTerm.m (whose
+-arrayByStrongifyingWeakBoxes uses the class) and
+iTermLegacyAtomicMutableArrayOfWeakObjects.m import
+iTerm2SharedARC-Swift.h instead of iTermWeakBox.h;
+iTermEventTap.m drops its import, since it already imports
+the generated header. LineBlock.mm drops an import it did
+not use, and LineBlock+Private.h an unused generic @class
+declaration. Nothing changes at run time from this.
+
+ModernTests/iTermWeakBoxTests.m gains the test of removing
+nil (row 5), which the dossier deferred to the port because
+the Objective-C declared the argument nonnull and the
+nullability sanitizer reports the nil crossing it; the
+test's local declaration of -removeWeakBoxedObject: is now
+nullable. It was seen failing under two mutations of
+-removeWeakBoxedObject:, compiled into one build behind a
+scratch switch read at run time
+(TEST_RUNNER_WEAKBOX_MUTATION), one run each: - nil removes
+nothing: only this test failed (count 3, not 2; the second
+  dead box not at index 1);
+- the last match is removed instead of the first: this test
+(the second
+  dead box not at index 1) and
+  RemoveWeakBoxedObjectRemovesOnlyTheFirst.
+The switch is gone.
+
+Runtime snapshot (runtime_snapshot.sh of NSArray,
+NSMutableArray and iTermWeakBox, before and after;
+compare_runtime_snapshots.sh): PASS, the class identical in
+meaning, with the expected differences of a move to Swift
+(Swift storage named object with no encoding, no ivar
+layouts, the property's attribute string T@,N,R,Vobject).
+Each CHECK AGAINST THE SOURCE line: - Swift calls members
+not marked dynamic directly: nothing observes or
+  swizzles the class (census: no key-value coding or
+  observing, selector string or registry entry for it), and
+  no Swift code calls it.
+- object's ownership weak became unrecorded: the Swift
+declaration is
+  `weak let`, so the reference is still weak; Swift writes
+  no W attribute for a weak let, and nothing reads the
+  attribute.
+- The ivar _object is gone: nothing reaches it by name (no
+runtime ivar
+  lookup, key-value coding, xib or -> access; census).
+- -init is in the Swift class: it is the stub Swift makes
+for NSObject's
+  -init, which traps; the header marked it NS_UNAVAILABLE
+  and nothing calls it (above).
+- -initWithObject: is in the Swift class: the class declares
+it,
+  @objc(initWithObject:) and private, as the initializer
+  +boxFor: uses, so it is a real initializer, with the same
+  encoding as before.
+NSMutableArray's two methods are unchanged.
+
+No thread assertion: a box is written once in its
+initializer, before it is published, and only read
+afterwards, and the array methods touch only the caller's
+array.
+
+Tests: iTermWeakBoxTests, iTermEventTapModeTests (which
+reaches -pruneEmptyWeakBoxes through -desiredMode) and
+LineBlockTests (which reaches +boxFor: through cowCopy and
+the legacy array), with -nullability: 110 tests passed,
+Verdict: PASS. Nothing unsafe remains: no pointer, C array
+or C library call.
+
+The unit's dossier's references to the legacy file as a .mm
+are updated (dfdfbd3d0 made it a plain .m), and so is its
+description of the port's declaration.
+
+Swift-Port: iTermWeakBox kind=port
+
+2026-12-18: Port iTermPrintAccessoryViewController to Swift
+
+iTermPrintAccessoryViewController, the view controller of
+the print panel's Black and white checkbox, was an
+Objective-C NSViewController adopting
+NSPrintPanelAccessorizing. It is now a Swift class with the
+same runtime name, pinned with
+@objc(iTermPrintAccessoryViewController), so the File's
+Owner of iTermPrintAccessoryViewController.xib, which is
+unchanged, still resolves to it. It declares no initializer,
+so it inherits -initWithNibName:bundle:, which -[PTYTextView
+printContent:] sends, and -initWithCoder:.
+
+blackAndWhite is an @objc dynamic computed property over
+private storage.  Its setter keeps the Objective-C order: it
+writes the user default Print In Black And White with
+-setBool:forKey:, then stores the value, then calls
+userDidChangeSetting when it is set, on every assignment,
+also when the value is unchanged. It is dynamic so that
+awakeFromNib's assignment goes through the Objective-C
+setter that key-value observing replaces; the checkbox's
+value binding and the print panel's preview observation
+depend on that notification. awakeFromNib registers YES as
+the default, reads it and assigns it, then calls super, as
+before.  userDidChangeSetting is an optional closure
+property, exposed with the copy attribute; nil is still
+accepted, which the printing code relies on when it clears
+the block after the print operation. The header did not
+annotate the block, so declaring it optional is the safe
+direction.  keyPathsForValuesAffectingPreview returns
+{"blackAndWhite"} and localizedSummaryItems the same one
+item, whose description stays unlocalized as before.
+
+PTYTextView.m drops its import of the deleted header; it
+already imports iTerm2SharedARC-Swift.h. No other file named
+the header.
+
+Generated declaration, compared with the old header: the
+same class, superclass and protocol; @property (nonatomic)
+BOOL blackAndWhite, as the header's (nonatomic, assign);
+@property (nonatomic, copy) void (^ _Nullable
+userDidChangeSetting)(void), as the header's (nonatomic,
+copy) with the nullability it left unstated made explicit;
+the two protocol methods, which the header declared through
+the protocol; and the inherited -initWithNibName:bundle: and
+-initWithCoder:.
+
+Runtime snapshot comparison against the snapshot taken after
+the move to ARC: PASS, identical in meaning, with only the
+classified differences of a move to Swift (backing ivars
+named differently or absent, attribute codes reordered, no
+ivar layouts, Swift storage listed as ivars). The five CHECK
+AGAINST THE SOURCE lines, answered in three groups: -
+Members not marked dynamic: blackAndWhite, the one member
+that is
+  observed (by the binding and the print panel), is dynamic.
+  Nothing observes userDidChangeSetting or swizzles any
+  member; the census found no key-value coding or observing
+  site beyond the binding.
+- The ivars _blackAndWhite and _userDidChangeSetting are
+gone: git grep
+  finds neither name anywhere in the tree outside the
+  snapshot tool, and the xib binds the key blackAndWhite,
+  which key-value coding resolves through the getter before
+  any ivar.
+- -initWithNibName:bundle: and -initWithCoder: are
+inherited, not stubs:
+  the class declares no initializer and both stored
+  properties have default values. The tests create the
+  controller with -initWithNibName:bundle: and load the real
+  nib.
+
+No thread assertion: every method is reached by AppKit,
+through the binding, key-value coding or
+NSPrintPanelAccessorizing, so the callers found are not
+evidence for every entry, and no body requires the main
+thread on its own.
+
+Tests: the 13 tests in
+ModernTests/iTermPrintAccessoryViewControllerTests.swift and
+the one in ModernTests/PTYTextViewPrintLifetimeTests.swift,
+unchanged, pass against the port with the nullability
+sanitizer (Verdict: PASS, no report). The build has no new
+warning.
+
+Unsafe constructs: none.
+
+The unit's dossier is deleted, since this is its last
+commit.
+
+Swift-Port: iTermPrintAccessoryViewController kind=port
+
+2026-12-18: Add characterization tests for
+iTermShortcutsViewController
+
+iTermShortcutsViewController is the classic Settings
+window's Shortcuts pane: an inner tab view with an Actions
+tab and a Snippets tab, into which -awakeFromNib puts the
+views of the two editing view controllers.
+ModernTests/iTermShortcutsViewControllerTests.swift already
+holds the four reveal tests of the fix for the inverted
+tab-change flag; this adds ten more to the same file,
+covering the rest of the dossier's plan: - -tabView is the
+nib's inner tab view, with items Actions and Snippets; -
+-minimumWidth is 778; - -awakeFromNib sets the Actions
+editor's profile type to every type,
+  and puts each editor's view into its container, filling
+  it;
+- the pane's search documents are exactly the two the
+editors add,
+  each owned by the pane under its class name, each with a
+  view inside its editor's container (the class name and
+  -documentOwnerIdentifier are extra assertions here, since
+  no mutation of the unit can fail them);
+- revealing the Actions or the Snippets document returns
+that tab's
+  container view;
+- revealing a document the pane does not own, or no
+document, returns
+  nil, leaves the selected tab alone and leaves a flag
+  preset to true as it was.
+
+The tests load PreferencePanel.xib once for the class,
+without showing its window, and reach the pane and its
+outlets by key-value coding, so they run unchanged against a
+Swift port that keeps the outlet names.  Each test selects
+the inner tab it starts from. No user default is changed and
+no window is shown.
+
+Each new test was seen failing under a mutation of the
+method it covers, all compiled into one build behind a
+scratch switch read at run time (TEST_RUNNER_SVC_MUTATION),
+each returning a wrong value or skipping a statement, with
+one test run per mutation and no rebuild.  With the switch
+off all 14 tests pass in that build: - tabView returns nil:
+TabViewIsTheInnerTabViewFromTheNib (and every
+  reveal test, at its unwrap of the tab view).
+- minimumWidth returns 0: MinimumWidthIs778.  - awakeFromNib
+skips setting the profile type:
+  ActionsEditorOffersEveryProfileType (0 instead of 3).
+- awakeFromNib skips the Actions editor:
+ActionsEditorViewFills...,
+  SearchDocumentsAre... (only Snippets), and the Actions
+  reveal tests.
+- awakeFromNib skips the Snippets editor:
+SnippetsEditorViewFills...,
+  SearchDocumentsAre... (only Actions), and the Snippets
+  reveal tests.
+- the Actions and Snippets rows return each other's
+container:
+  RevealingActionsReturnsTheActionsContainer,
+  RevealingSnippetsReturnsTheSnippetsContainer.
+- the Actions and Snippets rows select nothing: the fix's
+two reveal
+  tests that start on the other tab, at the selected tab.
+- the Actions and Snippets rows write the opposite flag: all
+four of
+  the fix's reveal tests, at the flag.
+- the fallthrough returns the Actions container, writes NO,
+or selects
+  Snippets (three mutations):
+  RevealingAnotherDocumentDoesNothing and
+  RevealingNoDocumentDoesNothing, each at that assertion.
+Every test takes at most 0.001 seconds after the class's one
+load of the nib; nothing waits on time.
+
+The dossier now records the fixed flag, the tests added and
+the mutations that failed them.
+
+Swift-Port: iTermShortcutsViewController kind=test
+
+2026-12-18: Skip storing Disable Printing when the print
+guard's profile is gone
+
+When printing happens often, iTermPrintGuard asks whether to
+keep allowing it. Answering Disable Permanently looks up the
+session's profile in the shared profile model by its
+original GUID, or by its GUID, and stores Disable Printing =
+YES in it through +[iTermProfilePreferences
+setBool:forKey:inProfile:model:]. When that profile is no
+longer in the model (it was deleted after the session
+started, a divorced session's original was deleted, or the
+session was restored from an arrangement whose profile no
+longer exists), the lookup returns nil and nil crossed the
+setter's nonnull profile parameter. The model then found
+nothing to change, so nothing was stored, but the setter
+still flushed the model to user defaults and posted
+kReloadAllProfiles.
+
+The setter is now skipped when the lookup returns nil. That
+is the only change: an unknown GUID no longer flushes the
+model or posts kReloadAllProfiles. The guard still disables
+itself (_printingDisabled is set) and the method still
+returns NO, so printing stays off for the session as before.
+A known GUID behaves as before. Nothing a user can see
+changes, so there is no release note and no bug file.
+
+iTermPrintGuardTests (new) has the one test of this fix,
+testDisablePermanentlyWithUnknownGuidStoresNothing. It uses
+the clock seam to reach the warning without waiting and
+answers the warning with the third button through
++[iTermWarning setWarningHandler:], so no alert is shown.
+Against the unfixed code under -nullability the test host
+aborted at iTermPrintGuard.m:93:92 (invalid-null-argument:
+null pointer passed as argument 3 of
+setBool:forKey:inProfile:model:); with the fix it passes
+unchanged (Verdict: PASS). Its kReloadAllProfiles check is
+there to fail on the unfixed code without the sanitizer too;
+that run was not made.
+
+Swift-Port: printguard-nil-profile-lookup kind=fix
+
+2026-12-18: Port iTermTip to Swift
+
+iTermTip, a tip of the day made from one dictionary of
++[iTermTipData allTips], was an Objective-C class. It is now
+a Swift NSObject subclass with the same runtime name and the
+same selectors: -initWithDictionary:identifier:, the getters
+identifier, title and url, the computed body, which puts the
+path to a place in Settings into the body when the tip names
+one, finding the path each time it is read, and the computed
+attributedString, the HTML the Share button hands out.
+
+Everything is optional in Swift, as the unannotated header
+was to Swift before: init(dictionary: [AnyHashable: Any]?,
+identifier: String?), and String? and NSAttributedString?
+results, so no nullability claim is new.  The class is not
+final, as the Objective-C read its own title, body and url
+by message send; nothing subclasses it in either language.
+
+Bridging differences, declared: - The dictionary's title,
+body and url are read with as? String, and its
+  settingsPathReference with as? NSNumber. A value of
+  another class is now treated as missing, where the
+  Objective-C stored it (and would have read an NSString's
+  integerValue as the reference). Every value in
+  iTermTipData is a string literal, a localized string or a
+  boxed enum case, so nothing in the app reaches this.
+- The identifier parameter is String?, so an object of
+another class
+  passed from Objective-C raises in the thunk. Every caller
+  passes a key of allTips, which are strings.
+
+Crashes kept as crashes: a body with a Settings reference
+but no body text (stringWithFormat: with a nil format
+raised), and a reference with no SettingsPathReference case
+(a switch over the @objc enum trapped), now stop with
+it_fatalError and a message naming the tip. Neither is
+reachable from allTips; SettingsPathReferencesTests.testTips
+checks every tip's reference.
+
+The shared text: title and body are escaped as before (&
+first, then <) with the same NSString replacement method, a
+missing title or body is still written as (null), and the
+HTML is encoded with Data(html.utf8) where the Objective-C
+used dataUsingEncoding:, which differs only for a string
+with a lone surrogate (nil there, U+FFFD here); tip text is
+literal and well formed. The Learn More link is now
+String(localized: "Tip.LearnMoreLink", defaultValue:
+"...\(url)...") with the same key, English value and
+comment: the build's iTermTip.stringsdata gives the value
+<p><a href="%@">Learn More</a></p> and the same comment, as
+the catalog has them, so its 43 translations still apply.
+
+Thread assertion: attributedString gains
+it_betaAssert(Thread.isMainThread), the case of
+concurrency.md section 9 where the body already requires the
+thread: NSAttributedString's HTML importer must not be
+called off the main thread. Every caller is on the main
+thread (the tip window's Share button; tests). body, the
+initializer and the getters get none, since their bodies do
+not depend on the thread.
+
+The header is deleted, so iTermTipController.m,
+iTermTipWindowController.m and iTermTipData.m drop their
+imports of iTermTip.h (each already imports
+iTerm2SharedARC-Swift.h, and the dictionary keys are in
+iTermTipData.h since the previous commit), and the bridging
+header drops its two. The unused kTipIdentifierKey stays in
+iTermTipData.m.
+
+Snapshot (compare_runtime_snapshots.sh, the before snapshot
+from the dossier's evidence, taken at the Objective-C)
+reports these differences, each expected: - -setIdentifier:,
+-setTitle: and -setUrl: are gone, and identifier,
+  title and url are readonly properties over let storage.
+  The header always declared them readonly; only the
+  initializer sent the setters.
+- -init (and so +new) is now a stub that traps. Nothing
+calls either;
+  NSObject's -init used to make a tip with every value nil.
+- The ivars _bodyFormat, _identifier,
+_settingsPathReference, _title and
+  _url are now Swift storage without the underscore. Nothing
+  reaches them by name.
+- attributedString and body list their attribute codes in
+another order,
+  and the layouts describe no Objective-C ivars any more;
+  these are the expected differences of a move to Swift.
+Swift callers bypassing key-value observing and swizzling
+changes nothing: no observation, binding, key path, swizzle
+or runtime call names the class or any of its members.
+
+The tests, ModernTests/iTermTipTests.swift and the changed
+iTermTipAttributedStringTests.swift from the test commit,
+pass unchanged against the port with the nullability
+sanitizer, as do SettingsPathReferencesTests/testTips and
+AIDisallowedVisibilityTests/testTips, which read every tip.
+No unsafe construct remains.
+
+The unit's dossier is deleted, since this is its last
+commit.
+
+Swift-Port: iTermTip kind=port
+
+2026-12-18: Add characterization tests for iTermWeakBox
+
+iTermWeakBox holds one object weakly, made by +boxFor:, and
+the NSMutableArray(WeakBox) category removes boxes from an
+array of boxes.  ModernTests/iTermWeakBoxTests.m, 9 tests,
+covers the dossier's rows 1 to 4, 6 and 9: - +boxFor: makes
+a new box per call whose object is the very object
+  given, in a class named iTermWeakBox (row 1);
+- the box does not keep its referent alive, and its object
+reads nil
+  once the referent is freed (row 2);
+- +boxFor:nil gives a box whose object is nil (row 3); -
+-removeWeakBoxedObject: removes only the first box holding
+the
+  identical object, keeps the order of the rest, leaves a
+  box holding an equal but distinct string, and changes
+  nothing when no box matches (row 4);
+- -pruneEmptyWeakBoxes removes every dead box and keeps the
+live ones
+  in order, and leaves an empty array empty (row 6);
+- -arrayByStrongifyingWeakBoxes on a live box, a dead box
+and a string
+  gives only the live box's referent (row 9).
+Referents are released inside an autorelease pool; no
+threads, no waits.
+
+Row 5, -removeWeakBoxedObject:nil removing the first dead
+box, is not tested here: the header declares the parameter
+nonnull, so passing nil is a nullability sanitizer report
+that ends the test host. The test is left for the port,
+whose Swift declares the parameter optional. The dossier's
+test list says so.
+
+The tests are Objective-C and declare the class and the
+categories locally instead of importing the header, so that
+they compile against the Objective-C class and the later
+Swift port: the class is declared without a generic
+parameter, which the Swift class cannot have, and +boxFor:
+takes a nullable argument so that a test can pass nil.
+Referents that must outlive their last use are marked
+objc_precise_lifetime. ModernTests is a synchronized folder,
+so the project file is unchanged.
+
+Each test was seen failing under a mutation of the method it
+covers, each returning a wrong value, behind a scratch
+switch read at run time (TEST_RUNNER_WEAKBOX_MUTATION), with
+one targeted run per mutation. The mutations were compiled
+into two builds, the five planned ones and then two more for
+the tests none of those could fail; with the switch off the
+committed tests passed in each build. The tests that failed
+under each: - boxFor: stores nil:
+BoxForReturnsANewBoxHoldingTheVeryObject,
+  ObjectBecomesNilWhenTheReferentIsFreed,
+  ArrayByStrongifyingWeakBoxes,
+  PruneEmptyWeakBoxesRemovesEveryDeadBox, both identity
+  tests of removeWeakBoxedObject:.
+- object returns a fixed sentinel when the weak reference
+reads nil:
+  ObjectBecomesNilWhenTheReferentIsFreed, BoxForNilHoldsNil,
+  PruneEmptyWeakBoxesRemovesEveryDeadBox,
+  ArrayByStrongifyingWeakBoxes.
+- remove matches by isEqual::
+RemoveWeakBoxedObjectComparesByIdentity.  - remove takes the
+last match: RemoveWeakBoxedObjectRemovesOnlyTheFirst.  -
+remove with no match drops the last box:
+...WithNoMatchChangesNothing.  - prune removes nothing:
+PruneEmptyWeakBoxesRemovesEveryDeadBox.  - prune adds a box
+to an empty array: ...OnAnEmptyArrayLeavesItEmpty.  The
+mutations are gone; iTermWeakBox.h and .m are unchanged.
+
+Swift-Port: iTermWeakBox kind=test
+
+2026-12-18: Mark the status bar layout algorithm factory as
+returning nil for an unknown setting
+
++[iTermStatusBarLayoutAlgorithm
+layoutAlgorithmWithContainerViews:
+mandatoryView:statusBarWidth:setting:removeEmptyComponents:]
+returns nil when the setting is neither Stable nor
+TightlyPacked (a hand-edited profile can give any raw
+value), but its header promised a nonnull instancetype. It
+is now nullable, and Swift sees it as the class method
+makeLayoutAlgorithm(containerViews:mandatoryView:statusBarWidth:setting:
+removeEmptyComponents:) instead of a convenience
+initializer, the name the Swift port will define. The view
+controller's private -layoutAlgorithm, which returns the
+factory's value, is nullable too.
+
+Claims: +[iTermStatusBarLayoutAlgorithm
+layoutAlgorithmWith...] return  nullable  O-default (falls
+out of the switch to return nil)
+-[iTermStatusBarViewController layoutAlgorithm] return
+nullable  O-default (returns the factory's value)
+
+Swift callers the compiler flagged, all in tests, move to
+the new name with their assertions unchanged: made() in the
+base algorithm tests and makeAlgorithm() in the width tests
+already unwrapped the result with as? and XCTUnwrap;
+makeAlgorithm() in the stable algorithm tests now unwraps it
+with try XCTUnwrap, so a nil result fails the test instead
+of reaching Swift as a non-optional nil. No app Swift calls
+the factory; the one app caller, the private
+-layoutAlgorithm of iTermStatusBarViewController, is
+Objective-C, and -viewWillLayout messages its result, nil or
+not, unchanged.
+
+Swift-Port: iTermStatusBarLayoutAlgorithm kind=annotate
+
+2026-12-18: Move the tip dictionary keys from iTermTip to
+iTermTipData
+
+The four extern tip dictionary keys move verbatim, with
+their comments, from iTermTip.h to iTermTipData.h, and all
+five definitions (kTipIdentifierKey, which no header
+declares and nothing uses, among them) move verbatim from
+iTermTip.m to iTermTipData.m. iTermTipData.m uses the keys
+to build every tip, and the port of iTermTip deletes
+iTermTip.h and .m, so the keys need a home that outlives
+them.  iTermTip.m now imports iTermTipData.h for the keys it
+reads; iTermTipData.m keeps its import of iTermTip.h until
+the port. Swift code (SettingsPathReferencesTests,
+iTermTipAttributedStringTests) reaches the keys through the
+bridging header, which already imports iTermTipData.h.
+
+pure_move.py --staged --allow-added
+sources/TIps/iTermTip.m:10 reports a pure move; the one
+declared line is the new import.
+
+Swift-Port: iTermTip kind=extract
+
+2026-12-18: Move iTermPrintAccessoryViewController.m to ARC
+
+Compile iTermPrintAccessoryViewController.m in
+iTerm2SharedARC instead of iTerm2Shared, so that its Swift
+replacement can take its place in a target that compiles
+Swift.
+
+Ownership table: - _userDidChangeSetting, behind the
+synthesized copy property
+  userDidChangeSetting, was retained only by the synthesized
+  setter's copy and released by the setter on reassignment
+  and in -dealloc, so the counting was balanced. Under ARC
+  the property stays copy and the ivar is released when the
+  controller is destroyed. -dealloc, which only released the
+  block, is deleted.
+- _blackAndWhite is a BOOL; ARC does not change it.  - The
+dictionaries, array and set the methods return are literals
+or
+  autoreleased convenience results, returned at once; their
+  lifetimes are unchanged for callers.
+
+The file has no __block variable, no block literal, no Core
+Foundation crossing, no inner pointer and no [self retain].
+The key-value observing of blackAndWhite, the user default's
+registration and writes, and when the block is called are
+unchanged.
+
+Project file: pbxproj_swap.py --m
+sources/Printing/iTermPrintAccessoryViewController.m
+--from-target iTerm2Shared --to-target iTerm2SharedARC.
+
+Lifetime witness: the characterization tests'
+testControllerAndItsBlockAreFreedWithTheLastOwner, with the
+other 12 characterization tests
+(iTermPrintAccessoryViewControllerTests), ran with
+-nullability on this tree (Verdict: PASS). The runtime
+snapshot differs from the one taken before only in the
+class's ARC flag, the ivar layouts ARC records, the
+-.cxx_destruct ARC adds to release the block, and the
+-dealloc that is gone.
+
+Swift-Port: iTermPrintAccessoryViewController kind=arc
+
+2026-12-18: Add clock and delay seams to iTermPrintGuard
+
+iTermPrintGuard reads the time since boot to decide whether
+printing is happening too often, and re-enables printing
+five minutes after the user disables it temporarily. Neither
+can be tested without waiting.
+
+This adds two block properties in the class extension, set
+in a new -init to exactly the old expressions: clock returns
++[NSDate it_timeSinceBoot], and scheduleAfterDelay calls
+dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ns),
+dispatch_get_main_queue(), block). -haveTriedToPrintRecently
+now calls self.clock(), and the Disable Temporarily case
+passes the same delay, (int64_t)(5 * 60 * NSEC_PER_SEC), and
+the same weak-self block to self.scheduleAfterDelay. Nothing
+else changes.
+
+The runtime snapshot gains only what the seams add: the two
+copy properties with their ivars and accessors, -init and
+-.cxx_destruct.
+
+Swift-Port: iTermPrintGuard kind=extract
+
+2026-12-18: Add characterization tests for iTermTip
+
+ModernTests/iTermTipTests.swift pins what a tip of the day
+keeps from its dictionary (identifier, title, body, url; nil
+for a missing key and for a nil dictionary), that a body
+with no Settings reference is returned as written, that a
+body with one gets the path put in, that the path is found
+when the body is read (a tip made while the classic Settings
+window is in use names the new window's path once the new
+window is in use), the Learn More link in the shared text
+and its absence without a URL, and (null) for a missing
+title or body. Its ten tests each run in well under a
+second: the one tip whose path differs between the two
+Settings windows is found once, in the class's setUp, which
+loads a private classic Settings window. The tests that
+change the useNewSettingsWindow advanced setting restore it
+and its user defaults entry when they end.
+
+iTermTipAttributedStringTests declares its tip as iTermTip?
+so that it compiles against both the Objective-C initializer
+and the planned Swift one, whose result is not optional.
+
+The new file is in ModernTests, a synchronized root group,
+so the project file does not change.
+
+Each test was seen failing under a mutation of iTermTip.m
+switched at run time, all in one build, and the mutations
+were removed.
+
+Swift-Port: iTermTip kind=test
+
+2026-12-18: Add characterization tests for
+iTermPrintAccessoryViewController
+
+The print panel's Black and white checkbox controller gets
+tests that load its real nib with the real owner and drive
+it through key-value coding and selectors sent by name, so
+they run unchanged against the Swift port. They pin: the
+runtime name, superclass and protocol conformance; the
+loaded value for the key absent, NO and YES, the key written
+back on load and the checkbox turned on only through the
+setter's notification; the block called once during load and
+once per set, also for an unchanged value, after the
+property and the default hold the new value; a nil block;
+the checkbox following the property and a click setting the
+property, the default and calling the block; the preview key
+paths and the summary item; and the controller, its block
+and what the block captured being freed with the last owner.
+
+Every test but the one for the runtime name and superclass
+was seen failing under a mutation of the code it covers:
+nine mutations in one build behind a switch read at run
+time, two more in a second build, two more (registration
+skipped, a nil block ignored by the block's setter) in a
+third, and the conformance mutation in a build of its own.
+Renaming the class or changing its superclass breaks loading
+its nib, so that test has no mutation of its own. The
+key-absent test removes the key alone from the process-wide
+registration domain while it runs, so that it shows loading
+the view registers the default whichever test ran first, and
+restores the domain afterwards. The tests restore the user
+default as they found it. The file lives in a folder the
+project synchronizes, so the project file is unchanged.
+
+Swift-Port: iTermPrintAccessoryViewController kind=test
+
+2026-12-18: Report the Shortcuts pane's inner tab switch the
+right way round
+
+When a classic Settings search result for Actions or
+Snippets was chosen, the Shortcuts pane told the window that
+its inner tab changed when it already showed the target tab,
+and that it did not change when it switched tabs. The window
+keeps the search highlight for 2 seconds after a tab switch
+and 1 second otherwise, so the highlight faded early after a
+switch and lingered when nothing switched.
+-searchableViewControllerRevealItemForDocument:forQuery:willChangeTab:
+now reports YES when the selected tab's identifier differs
+from the target's, before it selects the target, for both
+documents, as every other implementation of the method does.
+
+Only the classic settings window has this pane. The new
+Settings window shows Actions and Snippets as pages of their
+own, with no inner tab, so it needs no change.
+
+The test, iTermShortcutsViewControllerTests, loads
+PreferencePanel.xib once for the class without showing it,
+reaches the pane by its outlet, and reveals each document
+from each starting tab. All four tests failed before the
+fix, each on its assertion about the flag, and pass after
+it.
+
+Deletes the bug's file and adds a release note, since the
+pane has shipped since 2020. The unit's dossier now says
+that the flag is correct, that the port keeps the fixed
+behavior, and that the reveal rows' tests are already in
+iTermShortcutsViewControllerTests.swift.
+
+Swift-Port:
+2-wrong-behavior-settings-search-reports-the-shortcuts-tab-switch-backwards
+kind=fix
+
+2026-12-18: Move the status bar layout algorithm setting
+enum and margin constant to their own header
+
+The NS_ENUM iTermStatusBarLayoutAlgorithmSetting and the
+declaration extern const CGFloat
+iTermStatusBarViewControllerMargin move, unchanged, from
+iTermStatusBarLayoutAlgorithm.h into the new
+sources/StatusBar/Core/iTermStatusBarLayoutAlgorithmSetting.h.
+iTermStatusBarLayoutAlgorithm.h imports the new header, so
+every file that saw the declarations still sees them, and
+the bridging header imports it too, so that the enum and the
+constant stay Objective-C declarations that both languages
+see once iTermStatusBarLayoutAlgorithm moves to Swift and
+its header is deleted. The definition const CGFloat
+iTermStatusBarViewControllerMargin = 10; moves, unchanged,
+from iTermStatusBarLayoutAlgorithm.m to
+iTermStatusBarViewController.m, which sees the declaration
+through its existing import. The new header joins the
+project's iTerm2SharedARC target beside
+iTermStatusBarLayoutAlgorithm.h, in its group and its
+Headers phase.
+
+No code changes: the moved lines are identical. The build
+and the status bar layout algorithm tests pass with the
+nullability sanitizer.
+
+Swift-Port: iTermStatusBarLayoutAlgorithm kind=extract
+
+2026-12-18: Free the printed text and its views after
+printing from a terminal
+
+-[PTYTextView printContent:], compiled without ARC, stored
+in the print accessory controller's copy property
+userDidChangeSetting a block that captures the controller,
+the attributed string and the temporary text view. Copying a
+block without ARC retains what it captures, so the
+controller and the block kept each other alive, and each
+print of the screen, a selection or the buffer, all of which
+print attributed content, leaked the controller, the printed
+text and the text view. The block is now cleared once the
+print operation has finished, which breaks the cycle
+whatever the file's memory management.
+
+So that a test can prepare the print operation without
+showing the print panel, -printContent: now calls the new
+-printContent:runOperation:, which does everything
+-printContent: did and hands the operation to a block that
+runs it. That seam is the only other change.
+PTYTextViewPrintLifetimeTests drives it with a block that
+does not run the operation and checks, with weak references
+after an autorelease pool drains, that the accessory
+controller and the printed text are freed. It failed against
+the unfixed code because both stayed alive, and passes with
+the fix. It does not check the temporary text view: AppKit
+keeps a new NSTextView alive for some time after its last
+release, even one that was never printed, so a check after
+the pool would fail with or without the fix.
+
+The commit deletes the bug's file, adds a release note, and
+updates the dossier of iTermPrintAccessoryViewController,
+which described the leak as still present.
+
+Swift-Port:
+2-wrong-behavior-printing-leaks-the-printed-text-and-its-views
+kind=fix
+
+2026-12-18: Make iTermLegacyAtomicMutableArrayOfWeakObjects
+plain Objective-C
+
+The file's only C++ was a std::atomic<int> sanity counter,
+which checks that the class's process-wide @synchronized
+lock is never entered twice, and an extern "C" block around
+three Objective-C imports. Replace the counter with a C11
+_Atomic int from <stdatomic.h> and drop the extern "C"
+block, then rename the file from .mm to .m, so that the port
+of iTermWeakBox can import the generated Swift header here
+(an Objective-C++ file cannot: the bridged headers do not
+compile as C++).
+
+Behavior-neutral: each operation is the same sequentially
+consistent operation as before. `count += 1` and `count -=
+1` on std::atomic<int> are seq_cst fetch_add and fetch_sub,
+now atomic_fetch_add and atomic_fetch_sub; each implicit
+read (the two asserts and the CrashLog in the @catch) is a
+seq_cst load, now atomic_load. A static of either type
+starts at zero. The only other change a user could see is
+the text of a failed assertion, which now names
+atomic_load(&...LockCount) where it named the counter. The
+header has no C++. Its only importer is LineBlock.mm, which
+is unchanged; LineBlock+Private.h only forward-declares the
+class. One difference exists only on an exception thrown
+through -removeObjectsPassingTest:, which the @catch logs
+and rethrows: as Objective-C++ under ARC the file was built
+with ARC exception cleanups (on by default for
+Objective-C++, and the project does not set
+-fobjc-arc-exceptions), so ARC-held temporaries in its own
+frames could leak during that unwinding now; the
+@synchronized lock is still released, and the lock count is
+left at 1 in both forms.
+
+Perf-neutral: the counter is touched twice per locked call,
+each time with the same atomic instructions as before; the
+rest of the file compiles to the same Objective-C.
+
+Project file, edited by hand because pbxproj_swap.py does
+not rename: the file reference (path, comment,
+lastKnownFileType sourcecode.cpp.objcpp to
+sourcecode.c.objc), the build file, and the group and
+Sources-phase comments. No other project or target names the
+file.
+
+Gated by ModernTests/LineBlockTests and
+ModernTests/LineBufferCopyMinimumLinesTests, which drive
+cowCopy and the clients list.
+
+Swift-Port: iTermWeakBox kind=decxx
+
+2026-12-18: Add the dossier for iTermPrintGuard
+
+The full-path dossier for iTermPrintGuard, which decides
+whether a session may print when an escape sequence asks it
+to, warns when two print attempts come less than 30 seconds
+apart, and can turn printing off for five minutes or for
+good in the profile. qualify_unit.py printed Path: full (not
+trivial: T2, T3, T8), with FAIL for light conditions 5b (a
+dispatch_after on the main queue) and 7 (it writes Disable
+Printing into a shared profile). The dossier settles 5c
+(every caller is on the main thread) and 6 (not hot: one
+cheap call per refresh). It plans two seams in Objective-C
+so that the clock and the five-minute timer can be tested
+without waiting, then a small fix so that an unknown profile
+GUID no longer passes nil to a nonnull parameter, then the
+tests with one named mutation per behavior, then the port.
+
+Swift-Port: iTermPrintGuard kind=dossier
+
+2026-12-18: Port iTermResult to Swift
+
+iTermResult, the immutable holder of either an object or an
+NSError that the multi-server client, its connection and the
+job manager pass through their callbacks, was an Objective-C
+lightweight generic class. It is now a final Swift NSObject
+subclass with the same runtime name and the same three
+selectors, +withObject:, +withError: and
+-handleObject:error:, and the same -description.
+
+The object is stored as AnyObject, so it crosses from
+Objective-C unbridged and the object block receives the very
+object given to +withObject:. The constructors take
+optionals and stop with it_fatalError on nil, where the
+Objective-C failed a C assert (present in every build, since
+nothing defines NDEBUG). -handleObject:error: takes optional
+blocks: the block for the arm a result does not hold may be
+nil, as before, and a nil block for the arm it holds stops
+with it_fatalError where the Objective-C called a nil block.
+The description is still made by a format with %p for the
+address, so its text is unchanged.
+
+A Swift class visible to Objective-C cannot be generic, so
+the compile- time type arguments are gone from every user:
+iTermResult<NSNumber *> * and the like become iTermResult *
+in iTermFileDescriptorMultiClient.h and
+.m, iTermFileDescriptorMultiClientChild.h and .m,
+iTermFileDescriptorMultiClientPendingLaunch.h,
+iTermMultiServerConnection.h and .m,
+iTermMultiServerJobManager.m and iTermOrphanServerAdopter.m.
+The handler blocks keep their specific parameter types (each
+names the class its producer stores), and the header
+declarations whose type argument said what a result holds
+now say it in a comment. The headers forward-declare the
+class with @class;
+iTermFileDescriptorMultiClientPendingLaunch.m and
+iTermOrphanServerAdopter.m import iTerm2SharedARC-Swift.h;
+PTYSession+ARC.m drops an import of iTermResult.h it did not
+use. Nothing changes at run time from this.
+
+Runtime differences, from the runtime snapshot comparison: -
+-init (and so +new) is now a stub that traps. Nothing calls
+either;
+  NSObject's -init used to make an empty result whose
+  handler passed nil to the error block.
+- -initWithObject:error:, the private initializer, is gone.
+Nothing
+  outside the class sent it.
+- The ivars _object and _error are now the Swift stored
+properties object
+  and error. Nothing reaches them by name.
+- A readonly description property is now listed over the
+same
+  -description getter, which keeps its encoding.
+The comparison reports the removed -initWithObject:error: as
+its one difference; the rest are the expected differences of
+a move to Swift.
+
+The unit's dossier is deleted, since this is its last
+commit.
+
+The tests, ModernTests/iTermResultTests.m, added in the
+previous commit, pass unchanged against the port with the
+nullability sanitizer, as do
+ModernTests/MultiServerHardeningTests, which drive the
+users. No thread assertion: a result is written once in its
+initializer, before it is published, and only read
+afterwards.
+
+Swift-Port: iTermResult kind=port
+
+2026-12-18: Add the dossier for iTermShortcutsViewController
+
+The full-path dossier for the classic settings window's
+Shortcuts pane, which puts the Actions and Snippets editors
+into its two tabs and reveals them for settings search. The
+unit takes the full path because the qualifying checks
+printed FAIL for light conditions 3a (a custom object in
+PreferencePanel.xib with six outlets) and 7 (the settings
+keys it compares search documents with; the unit itself
+stores nothing), and the trivial conditions T2, T6 and T8.
+The MANUAL census hits (3f) belong to other classes, and
+every caller is on the main thread (5c). The pane's
+Objective-C and Swift type names must both stay
+iTermShortcutsViewController: the settings search and the
+settings snapshot tests find it by name.
+
+Writing it found that the pane reports its inner tab switch
+backwards to the settings search, so the search highlight
+lingers for the wrong time; filed in bugs/.
+
+Swift-Port: iTermShortcutsViewController kind=dossier
+
+2026-12-18: Add the dossier for
+iTermStatusBarLayoutAlgorithm
+
+The full-path dossier for iTermStatusBarLayoutAlgorithm, the
+abstract root of the status bar layout algorithms. The
+qualifying checks printed the full path: its two stored
+properties rule out the trivial path (T2), and eight files
+outside it use it, more than the light path allows. Its only
+subclasses are Swift, so nothing holds it back.
+
+The dossier plans four steps. An extract commit moves the
+layout setting enum and the margin constant, which ten
+Objective-C files still use, into their own header, whose
+project entries are written by hand as an earlier extract's
+were. An annotate commit makes the factory's return
+nullable, because it returns nil for a setting value it does
+not know, and gives it the Swift name makeLayoutAlgorithm,
+which the port keeps; the Swift tests that call the factory
+move to that name in the same commit. A test commit then
+adds tests of the factory's nil result, the mandatory view
+and the remove-empty flag, each with a planned mutation.
+The port loses the +alloc override, which Swift cannot
+declare, and checks the class in its initializer instead;
+the runtime snapshot comparison covers the selectors,
+encodings and property attributes.
+
+Swift-Port: iTermStatusBarLayoutAlgorithm kind=dossier
+
+2026-12-18: Add the dossier for iTermWeakBox
+
+The full-path dossier for iTermWeakBox and its category
+NSMutableArray(WeakBox), which hold objects weakly for the
+event taps' observer lists and for the Objective-C++ array
+of weak line blocks. The qualifying checks printed full (not
+trivial: T2, T6, T8), with FAIL 2 (five files use the class)
+and MANUAL 3f, 5c and 6, each settled in the dossier by
+reading.
+
+A probe build found that an Objective-C++ file cannot import
+the generated Swift header, so the port is planned after a
+decxx commit of
+iTermLegacyAtomicMutableArrayOfWeakObjects.mm, its one
+Objective-C++ user, under this unit's trailer. No Swift form
+of the weak property keeps its runtime W attribute or weak
+ivar layout; the dossier lists these as expected snapshot
+differences, which nothing reads. The dossier is 10 lines
+over its cap, with the reason stated in it.
+
+Swift-Port: iTermWeakBox kind=dossier
+
+2026-12-18: Add the dossier for iTermTip
+
+The full-path dossier for iTermTip, the tip of the day
+model. The unit takes the full path because qualify_unit.py
+printed FAIL for T2 (stored properties) and light condition
+2 (four outside users, before counting iTermTipData.m, which
+uses the header's four dictionary keys 355 times); its
+MANUAL conditions 3e, 3f and 5c are settled in the dossier
+from the census (main thread only, no key-value coding of a
+tip).
+
+It plans a test commit (accessors, body with and without a
+Settings path, the Learn More link, nil title), an extract
+commit that moves the dictionary keys into iTermTipData.h
+and .m, and the port, with a check that the Swift form of
+Tip.LearnMoreLink leaves the string catalog unchanged. The
+class stays non-final, because Objective-C reaches it and
+reads its own properties by message send.
+
+It records the strict-set report of iTermTip.m (four errors
+at three lines, each removed by the port's Swift form), so
+the unit has no explicit step.
+
+Swift-Port: iTermTip kind=dossier
+
+2026-12-18: Add the dossier for
+iTermPrintAccessoryViewController
+
+The full-path dossier for iTermPrintAccessoryViewController,
+the Black and white checkbox in the terminal's print panel.
+qualify_unit.py, run on a current database, printed Path:
+full (not trivial: T2, T4, T7, T8) with FAIL 3a (File's
+Owner of its xib, whose checkbox binds to blackAndWhite), 3f
+(that binding) and 7 (the user default Print In Black And
+White); its MANUAL items are settled in the dossier. The
+file is compiled without ARC and has a -dealloc that
+releases its block. The dossier plans a test commit that
+loads the real nib without showing a print panel, an arc
+commit, and a port whose blackAndWhite is an @objc dynamic
+property so that the binding sees awakeFromNib's assignment.
+
+It also files a bug found by reading and confirmed with a
+small program compiled without ARC: the block that
+-[PTYTextView printContent:] stores in the accessory
+captures the accessory, so printing the screen, the
+selection or the buffer leaks the controller, its view, the
+temporary text view and the printed text. The file is:
+docs/swift-migration/bugs/2-wrong-behavior-printing-leaks-the-printed-text-and-its-views.md
+
+Swift-Port: iTermPrintAccessoryViewController kind=dossier
+
+2026-12-18: Port iTermMultiServerMessage to Swift
+
+iTermMultiServerMessage holds a copy of the bytes of one
+message read from an iTermServer daemon socket and the file
+descriptor that came with it, if any. Reading
+-fileDescriptor takes the descriptor; deallocating a message
+whose descriptor nobody read closes it. The class moves
+whole to sources/Tasks/iTermMultiServerMessage.swift as
+@objc(iTermMultiServerMessage), an NSObject subclass with
+the same selectors: `@objc let data: NSData`, a get-only
+`@objc var fileDescriptor: NSNumber?` that sets the read
+flag, `@objc init(data:fileDescriptor:)`, and a deinit that
+closes an unread descriptor. The .h and .m are deleted.
+iTermMultiServerMessageBuilder.h and
+iTermClientServerProtocolMessageBox.h use @class, their .m
+files import iTerm2SharedARC-Swift.h, and
+iTermFileDescriptorMultiClient.m, which already imported it,
+drops the old import. The project file was swapped with
+pbxproj_swap.py. The dossier is deleted (the unit's last
+commit).
+
+Translation notes: - -intValue is Swift's int32Value
+(Swift's intValue is -integerValue),
+  so the deinit tests and closes number.int32Value, keeping
+  the truncation of a number wider than 32 bits and the
+  rejection of 2^31.  Added to traps.md.
+- `[data copy]` becomes `NSData(data: data as Data)`: an
+immutable copy
+  of the bytes, as before. For an immutable argument the
+  Objective-C kept the same object and the Swift makes a new
+  one; nothing compares the data by identity (the builder
+  passes a fresh NSMutableData).
+- The nil test, the read flag and the `>= 0` test keep their
+order; the
+  RLog text is unchanged and close(2)'s result is ignored as
+  before.
+- No thread assertion: the class does not know its queue
+(dossier
+  thread plan). No arithmetic, so no helper.
+
+Generated Objective-C declaration against the old header:
+data is `(nonatomic, readonly, strong) NSData * _Nonnull`,
+fileDescriptor `(nonatomic, readonly, strong) NSNumber *
+_Nullable`, initWithData:fileDescriptor: takes a nonnull
+NSData and a nullable NSNumber and is the designated
+initializer; -init and +new are SWIFT_UNAVAILABLE where the
+header had -init NS_UNAVAILABLE (+new was not marked before;
+no caller sends either).
+
+Bridging probes: none needed. No parameter or result changes
+meaning across the bridge: NSData and NSNumber are not
+bridged to Swift value types, and the getter returns the
+stored NSNumber object itself
+(testGetterReturnsTheSameNumberObject). A nil data argument
+is outside the contract: the header has always declared it
+nonnull, the builder never passes nil, and the nullability
+sanitizer reports such a caller.  What the Swift does with
+one was not probed.
+
+Runtime snapshot (runtime_snapshot.sh before and after,
+compare_runtime_snapshots.sh): PASS, identical in meaning,
+with these items checked against the source: - Members not
+dynamic: no key-value observing or swizzling of the class
+  (a grep of sources for the class name and for
+  "fileDescriptor" as a key or selector string finds only
+  ordinary sends; the read by valueForKey: in the tests
+  still calls the getter).
+- Ivars _data, _fileDescriptor and _fileDescriptorAccessed
+gone: nothing
+  reaches them by name (no runtime ivar lookup, no KVC
+  fallback, no xib, no `->`; the only users are the three
+  Tasks files above).
+- -init is in the Swift class: it is the stub Swift
+registers for
+  NSObject's -init, which now traps where the Objective-C
+  returned an object with zeroed ivars. -init was
+  NS_UNAVAILABLE and nothing calls -init or +new on the
+  class (grep of sources).
+- -initWithData:fileDescriptor: is the class's own
+designated
+  initializer, declared in the Swift, not a stub.
+
+Census (the code database was being refreshed for the whole
+session, so qualify_unit.py, entry_points.py and codedb.py
+were not run): the users were checked by a whole-tree grep
+for the class name as a word, which finds only
+iTermMultiServerMessageBuilder.h and .m,
+iTermClientServerProtocolMessageBox.h and .m,
+iTermFileDescriptorMultiClient.m, the tests and migration
+documents; and by a grep for "fileDescriptor" as a selector
+string or key in sources, which finds no site on this class.
+The census by entry_points.py waits on the refresh.
+
+Unsafe constructs: none with a pointer or a C library
+string, memory or number function. The deinit calls close(2)
+on a raw descriptor, a system call that translation-rules.md
+section 9 allows; it is what forces the descriptor to be an
+Int32.
+
+Tests: ModernTests/iTermMultiServerMessageTests.m gains
+testNilDescriptorDoesNotCloseDescriptorZero, carried from
+the annotate review: a nil number's intValue names
+descriptor 0, which the existing nil test could not observe.
+The test moves the pipe's read end onto descriptor 0, drops
+a message made with nil, checks the read end is still open,
+and restores descriptor 0. It passed against the
+Objective-C, and failed for its own reason (a message with a
+nil descriptor closed descriptor 0) under a mutation of
+-dealloc that dropped its nil test, so that a nil number
+closed intValue 0, compiled behind a run-time switch, with
+the other 14 tests passing in that run. All 15 tests passed
+against the Objective-C and pass against the Swift with
+-nullability (Verdict: PASS both times).
+
+Swift-Port: iTermMultiServerMessage kind=port
+
+2026-12-18: Add characterization tests for iTermResult
+
+iTermResult holds either an object or an error, made by
++withObject: or +withError:, and is read only through
+-handleObject:error:, which calls one of two blocks.
+ModernTests/iTermResultTests.m, 10 tests, covers: - each
+constructor: its block runs once, before the call returns,
+with
+  the identical object or error (a mutable string, so a copy
+  would show), and the other block does not run;
+- an NSError given to +withObject: still goes to the object
+block; - nil for the block a result never calls, each way; -
+handling a result twice runs the same block again with the
+same value; - a result keeps its object and its error alive
+after every other
+  reference is gone;
+- each constructor call, for the same value too, makes a
+distinct
+  instance whose class is named iTermResult;
+- -description exactly, "<iTermResult: %p object=5>" for @5
+and
+  "<iTermResult: %p error=%@>" for an NSError, which a Swift
+  port must reproduce with NSStringFromClass.
+
+The tests are Objective-C and find the class by name through
+a local, non-generic protocol whose blocks are nullable:
+Swift in ModernTests cannot see the class (its header is in
+no bridging header), the port drops the class's type
+parameter, and only Objective-C can pass a nil block.
+ModernTests is a synchronized folder, so the project file is
+unchanged. The dossier's test list and plan are updated to
+match.
+
+Each test was seen failing under a mutation of the method it
+covers, all compiled into one build behind a scratch switch
+read at run time (TEST_RUNNER_ITERMRESULT_MUTATION), each
+returning a wrong value, with one xcodebuild
+test-without-building run per mutation. With the switch off
+all 10 tests pass in that build. The tests that failed under
+each: - M1, +withObject: stores a copy:
+ObjectResultCallsOnlyTheObjectBlock,
+  ObjectResultHoldingAnError, HandlingTwice.
+- M2, +withError: stores a different error:
+ErrorResultCallsOnlyTheErrorBlock,
+  ErrorResultAcceptsANilObjectBlock, HandlingTwice,
+  KeepsItsObjectAndErrorAlive, DescriptionOfAnErrorResult.
+- M3, the object arm calls its block twice:
+ObjectResultCallsOnlyTheObjectBlock,
+  ObjectResultAcceptsANilErrorBlock,
+  ObjectResultHoldingAnError, HandlingTwice.
+- M4, the error arm calls nothing:
+ErrorResultCallsOnlyTheErrorBlock,
+  ErrorResultAcceptsANilObjectBlock, HandlingTwice,
+  KeepsItsObjectAndErrorAlive.
+- M5, the arm is chosen by the class of the stored value:
+  ObjectResultHoldingAnError only.
+- M6, nothing is called when either block is nil: the two
+nil-block tests
+  only.
+- M7, the value is forgotten after the first handling:
+HandlingTwice only.  - M8, +withObject: returns the previous
+instance for the same object:
+  EachConstructorCallMakesANewInstance only.
+- M9, -description names the superclass: the two description
+tests only.  - M10, the value is held weakly:
+KeepsItsObjectAndErrorAlive only.  test-without-building
+printed the names of the failing tests but not their
+assertion messages, so each failure is tied to its mutation
+by the test's name.
+
+The tests pass against the Objective-C with -nullability (10
+tests, Verdict: PASS), after a plain tools/build.sh.
+gate_lints.py ends: Gate lints: PASS
+
+Swift-Port: iTermResult kind=test
+
+2026-12-18: Fix typo in running.rst (#893) 2026-12-17: Match
+Chinese, Japanese and Thai settings search text as
+substrings
 
 These scripts have no spaces between words, and word breaks
 depend on the surrounding text: alone,  splits as  + , but
