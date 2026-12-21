@@ -727,8 +727,10 @@ The codes are:
 |Boolean|HYPERLINKS|H|
 |Boolean|NOTIFICATIONS|No|
 |Boolean|SIXEL|Sx|
-|Boolean|FILE|F|
+|Boolean|FILE|Fi|
 |Boolean|PROGRESS|P|
+
+Older versions of iTerm2 reported FILE as `F`, the same code as FOCUS_REPORTING, so in their reports `F` may mean either.
 
 ## Open Source License
 
