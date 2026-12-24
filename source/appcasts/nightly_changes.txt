@@ -1,3 +1,841 @@
+2026-12-20: Skip work unrelated to tmux cursor colors when
+replaying escape sequence colors
+
+Each color escape sequence handled without pausing is
+replayed into the session's profile on the main thread, and
+profiling tmux pane switches (OSC 12 and OSC 112) showed
+most of that time was spent on work a cursor color change
+doesn't need:
+
+- COLORFGBG was recomputed for every change. It now is only
+when a
+  foreground, background or ANSI color changes, or when the
+  separate light and dark colors setting actually changes.
+- The sleep prevention coordinator, which reacts to every
+profile change,
+  read each session's profile from Swift, copying the whole
+  dictionary.  It now asks the session, which looks up the
+  one key.
+
+Issue 13305.
+
+2026-12-20: Make the color escape sequence snapshot cheap to
+build
+
+When a color escape sequence takes the paused path, the main
+thread builds a new snapshot for the mutation thread. That
+took about twice as long as the escape sequence's own work:
+it converted the whole profile to a Swift dictionary and
+decoded 138 fallback colors from the original profile every
+time. The snapshot now reads only the keys it needs from the
+profile, looks defaults up once, and caches the fallback
+colors per original profile, which is an immutable copy that
+is replaced rather than changed.
+
+Also add a benchmark of tmux-style pane switches (OSC 12 and
+OSC 112 with some output) for issue 13305. It runs only when
+ITERM2_OSC_COLOR_BENCHMARK is set.
+
+2026-12-20: Log HTML with the colors in effect when the text
+arrived
+
+Logged text reaches the session in a side effect, and the
+HTML logger looked up its colors from the main thread's
+color map when that side effect ran. A join runs pending
+side effects while the main thread reads the mutation
+thread's state, so text could be logged with colors that
+later output set (issue 13305 made this more likely by no
+longer pausing for color escape sequences).
+
+When HTML logging is on, the mutation thread now hands each
+logging side effect a copy of its color map, made again only
+when the color map's generation changes. Other logging
+styles don't need colors and pay nothing.
+
+2026-12-20: Handle color escape sequences without pausing
+token execution
+
+Color escape sequences (OSC 4, 10-19, 104, 110-119 and
+similar) used to pause token execution while the main thread
+updated the profile, which made tmux slow because it sends
+OSC 12/112 on every pane switch (issue 13305).
+
+The mutation thread now handles them with a snapshot of the
+profile values and remembered colors, updates its color map,
+and queues a side effect that replays the change into the
+profile on the main thread. Sequences the snapshot can't
+handle, a stale snapshot, or too many pending replays fall
+back to the paused path, which installs a fresh snapshot.
+
+Main-thread profile changes run inside one join so pending
+replays reach the profile first. When the main thread loads
+colors into the color map while replays are still pending,
+their colors are put back so the color map never loses them.
+Replays dropped while a session closes are reconciled on
+revive.
+
+2026-12-20: Copy color map changes to the main thread
+without pausing token execution
+
+-[VT100ScreenMutableState mutateColorMap:] copied every
+change to the main thread's color map in a paused side
+effect, so each color change stopped the parser until the
+main thread caught up. It now uses an unpaused side effect.
+The window's reaction to a new background (tab colors,
+borders, transparency) can resize sessions, which joins
+threads, so -[PTYSession
+textViewBackgroundColorDidChangeFrom:to:] defers it one
+main-queue turn. Whether to jiggle is still decided when the
+color changes.
+
+Issue 13305.
+
+2026-12-20: Add tests for color map changes reaching the
+window during side effects
+
+A background color change is copied to the main thread's
+color map by a side effect, and from there reaches the
+window, which can resize sessions. Resizing joins threads,
+which is illegal during an unpaused side effect. These tests
+check that the window is only updated where joining is
+allowed, both when the color map is changed outside a side
+effect and from inside one. They guard the planned change
+that stops the color map mirror from pausing token execution
+(issue 13305).
+
+Also move the duplicated setPreferences test helper into a
+shared XCTestCase extension.
+
+2026-12-20: Apply a changed left tab bar width setting to
+open windows
+
+Each window read LeftTabBarWidth only when it was created,
+so a script that set PreferenceKey.LEFT_TAB_BAR_WIDTH
+changed only new windows. A hotkey window, which is never
+recreated, could not be changed at all.
+
+Windows now observe the setting and take the new width. Like
+the value read at creation, it is stored as given and layout
+limits the width that is drawn, so a window too narrow for
+it uses it once widened. With tabs at the top or bottom the
+width is only stored. A drag writes the setting without
+posting the change, so it still affects only the window
+being dragged.
+
+Dragging the edge of a side tab bar started from the stored
+width rather than the drawn one. In a window too narrow for
+its tab bar the edge stopped following the pointer, by as
+much as the difference. The drag now starts from the drawn
+width.
+
+2026-12-20: Don't update a settings control after the window
+closes
+
+Closing the settings window unregisters each pane's
+controls, but the panes live on. The Keys pane still updated
+its language-agnostic key bindings checkbox when that
+setting changed from outside Settings, and passed nil for
+the missing control. updateControlForKey: now does nothing
+when the pane has no control for the key.
+
+2026-12-20: Keep the unit-test host from taking focus
+
+Tests reach code that activates the app (editing a tab
+title, launching a session, and so on), which took focus
+from whoever was using the Mac while the suite ran. In a
+test host, unless ITERM2_ONSCREEN_TESTS=1,
+-[iTermApplication activate] and -activateIgnoringOtherApps:
+do nothing, activateAppWithCompletion: runs its completion
+without activating, and the places that activated the
+current NSRunningApplication go through
+it_activateWithOptions:, which does nothing for it. An
+activation that happens anyway, such as the one at launch,
+is given up right away.  Windows still order onto the
+screen, so tests that need them visible are unaffected.
+
+2026-12-20: Skip Android native build output in the team ID
+hook
+
+whisper.cpp's sources, fetched into
+Companion/Android/whisper/.cxx by the native build, include
+example Xcode projects with a DEVELOPMENT_TEAM.
+
+2026-12-20: Let development builds use a different push
+relay
+
+For testing a push relay before it is deployed. Release
+builds always use push.iterm2.com and push2.iterm2.com.
+
+- Mac (Development) and iPhone app (Debug):
+ITERM2_PUSH_RELAY_URL in the
+  environment replaces the production relays.
+- make companion-iphone PUSH_RELAY_URL=https://host:port
+passes it to the
+  phone through devicectl.
+- Android debug builds: ./gradlew
+-PpushRelayUrl=https://host:port.
+
+2026-12-20: Add on-device dictation to the Android Buddy
+
+Port of the iOS app's voice input: whisper.cpp v1.9.6,
+fetched and checksum-pinned by CMake, transcribes the
+microphone on the phone. The models download on demand from
+Hugging Face with pinned SHA-256 hashes.
+
+ggml is built with every CPU variant and picks the best one
+at runtime, so older ARMv8.0 phones work. 32-bit phones,
+which whisper isn't built for, don't offer dictation. Passes
+run only after new speech, settle at pauses every 25 seconds
+so long dictation stays cheap, and the final pass is skipped
+on silence so whisper can't invent a message.
+
+2026-12-20: Add notifications to the Android Buddy through
+UnifiedPush
+
+Android phones get notifications without Google: a
+UnifiedPush distributor the user chooses, such as ntfy from
+F-Droid, holds the connection pushes arrive on. The phone
+registers a Web Push subscription with the push relay in
+place of an APNs token, and the relay encrypts each push to
+the phone's key (RFC 8291), so the distributor sees only
+ciphertext. The Mac is unchanged.
+
+The relay refuses subscriptions that aren't https or that
+name private or internal hosts, checks every resolved
+address again when it connects, bounds how much it reads and
+how long it waits, and copies subscriptions between peers
+like other registrations.
+
+On a wakeup the phone connects without displacing the app's
+own connection, asks the Mac what's new, and shows one
+notification per message or alert, advancing its watermarks
+only once they're shown, as the iOS Notification Service
+Extension does. The sync runs as expedited work so a push
+that started the process can finish. Reading a chat in the
+app advances its watermark, so it isn't notified again.
+
+Settings shows notification status, points to ntfy when no
+distributor is installed, and lets the user choose among
+several. The Mac's permission requests and the post-pairing
+opt-in work as on iOS, and tapping a chat's notification
+opens that chat.
+
+2026-12-20: Bring the Android Buddy's chats up to the iOS
+app's
+
+Chats now render inline markdown and @-mentions: a mention
+of a session or workgroup shows its name and opens it when
+tapped, and the composer can mention a session from a tree
+of the Mac's windows, tabs and panes.  Each mention is its
+own atomic token, so editing or undo can't move it onto
+another session.
+
+The conversation shows every interactive message the iOS app
+does (command approvals, the session picker, link offers,
+workgroup and orchestration permissions, revoke), images
+inline, and Delete From Here for your own messages. Its
+toolbar goes to the chat's session and mutes the chat.
+
+A new-chat screen creates an orchestrator chat or one bound
+to a session, a workgroup screen lists a workgroup's
+members, the Sessions tab shows the tree, and chat list rows
+swipe to delete (after a confirmation) or to mute. Chat list
+snippets show names and formatting.
+
+2026-12-20: Bring the Android Buddy's session screen up to
+the iOS app's
+
+The live session now scrolls back through its history,
+rendered by the Mac as 50-line tiles above the live video,
+and supports selection with draggable handles, a magnifier,
+and a Copy, Select All and Paste menu.  On the alternate
+screen a drag turns the mouse wheel instead.
+
+Typing gets a keyboard accessory bar with Esc, Ctrl-C, Tab,
+arrows, sticky Control and Option, navigation and function
+keys, plus a composer for text the IME would otherwise
+mangle.
+
+Browser sessions take taps and momentum scrolling and get
+back, forward, reload and an address field, with the
+keyboard following the page's focus. A session waiting to
+start shows its launch prompt so it can be started from the
+phone. The app now claims protocol revision 17.
+
+Tiles are numbered by absolute line so trimming scrollback
+refetches only the cut tile, decoded images are bounded by
+bytes and released in the background, and very wide tiles
+are downsampled.
+
+2026-12-20: Add an Android port of iTerm2 Buddy
+
+A Kotlin and Compose client in Companion/Android, split into
+core (pairing, Noise, crypto), wire (protocol messages),
+relay (shard map, admission, transport), media (frame
+decoding) and app modules. Swift golden-vector generators
+keep the Kotlin codecs byte-compatible with the Mac.
+
+Pairing earns a relay ticket with Android Key Attestation
+when the relay requires one: the phone makes a
+hardware-backed key bound to the relay's challenge, sends
+its certificate chain to /attest, and signs the verifier
+registration with the same key.
+
+2026-12-20: Make the theme and location controls in Settings
+the same width
+
+A segmented control on a titled row can opt into its group's
+width matching (matchesPopupWidths), lining up with the
+pop-ups and sharing any extra width evenly among its
+segments. The tab bar and status bar location controls do,
+so they and the theme pop-up are all as wide as the widest
+of them in the current language.
+
+2026-12-20: Fix Minimal's outline beside a selected last tab
+and on right tab bars
+
+With every tab fitting and the last one selected, its right
+edge ended at the add-tab button and Minimal drew a second
+line beside its border: the stand-in meant for when the tab
+region's clip cuts that border off.  PSMTabBarControl now
+tells styles where it clips tab drawing
+(tabDrawingTrailingClip), and Minimal draws the stand-in
+only when the clip hides the border.
+
+A vertical bar's outline always ran along the bar's right
+side. On the right of the window it now runs along the left,
+facing the content.
+
+The theme preview in Settings tells its tab bar where it is,
+so styles that draw by location draw it as a window would.
+
+2026-12-20: Swift migration: record the night of 2026-12-20
+
+claims.md marks the five commits landed tonight as landed,
+closing checks pending, and records
+iTermSelectionScrollHelper as a full-path unit (its file is
+not compiled with ARC and has an assign delegate).
+
+bugs.md records the three stale tests the night's baseline
+found (now fixed), the nil parameters met when opening
+Configure Status Bar, and a claimed rebuild on every
+-nullability run, withdrawn the same night by measurement.
+
+decisions.md records the night's readings: a gate
+reassembled before its tests ran, a test seen failing only
+under a neighbouring mutation, a delegate protocol moved
+into Swift, and --db-base refusing a unit only for its own
+staged change.
+
+2026-12-20: Port iTermStoplightHotbox to Swift
+
+Port sources/TerminalView/iTermStoplightHotbox.m to
+iTermStoplightHotbox.swift, whole class: the view in the top
+left corner of a window without a title bar that reveals the
+window's close, minimize and zoom buttons when the mouse
+enters it, lets clicks through while concealed, draws a tab
+with a rounded corner in its delegate's colors and starts a
+window drag on a click when the delegate allows.
+iTermRootTerminalView.m, its only user, already imports
+iTerm2SharedARC-Swift.h. The project file was changed with
+pbxproj_swap.py, without --h. Light path; the dossier stays
+out of the commit.
+
+iTermStoplightHotbox.h stays, holding only the protocols
+iTermHotboxSuppressing and iTermStoplightHotboxDelegate,
+because Objective-C classes conform to them
+(iTermMiniSearchField, iTermRootTerminalView); only the
+@interface goes. The header is already in the bridging
+header, so Swift sees the protocols and the tests needed no
+bridging-header line.
+
+Translation notes:
+
+- @objc(iTermStoplightHotbox), an NSView subclass with
+NSView's
+  initializers inherited. delegate stays weak and optional;
+  revealed is a stored @objc property; slideOffset is a
+  stored @objc property whose didSet sets the bounds origin
+  and needsDisplay, as -setSlideOffset: did after storing
+  the value.
+- The fill and stroke paths are still built on the first
+draw from the
+  frame's size and reused; draw(_:) sends the delegate's
+  colors through optional chaining, so with no delegate no
+  color is set, as the send to nil set none. NSBezierPath
+  fill and stroke are the same calls.
+- The private AppKit selector
+_opaqueRectForWindowMoveWhenInTitlebar is
+  kept with @objc(...); forgetMouse and
+  trackClickForWindowMove: stay @objc private, so the method
+  list is unchanged.
+- mouseDownCanMoveWindow is a getter-only override; NSView
+declares it
+  readonly, so no setter is added.
+- mouseDown keeps the order of the Objective-C: the delegate
+is asked
+  whether dragging is allowed before the hit view is
+  compared, and a missing grandparent view gives the point
+  (0, 0), as the send to nil did.
+- No thread assertion: AppKit sends every override on the
+main thread
+  and iTermRootTerminalView is the only caller. No unsafe
+  construct. No parameter or result changes meaning across
+  the bridge (NSColor, NSEvent, NSWindow, NSView, NSRect,
+  NSPoint, CGFloat, BOOL), so no bridging probe was needed.
+
+Runtime snapshot comparison (compare_runtime_snapshots.sh,
+before on the unchanged Objective-C and after): PASS,
+identical in meaning, the only addition being the readonly
+property entry mouseDownCanMoveWindow over the unchanged
+getter. Its CHECK AGAINST THE SOURCE items: - delegate is
+declared weak.  - The ivars _delegate, _fillPath,
+_mouseInside, _revealed,
+  _slideOffset, _strokePath and _trackingArea are gone:
+  nothing outside the class used them (no -> use, key-value
+  coding, xib outlet or runtime ivar access; qualify_unit.py
+  3e and 4g).
+- -initWithFrame: and -initWithCoder: are inherited, not
+stubs: the
+  class declares no initializer and every stored property
+  has a default. iTermRootTerminalView and the tests use
+  initWithFrame:.
+- The class is neither observed with key-value observing nor
+swizzled
+  (qualify_unit.py 3e and 4f), so no member needs dynamic.
+The generated Objective-C declaration matches the deleted
+@interface (revealed and slideOffset as BOOL and CGFloat,
+the overrides and the private AppKit selector) with one
+difference: delegate is _Nullable where the header's was
+nonnull by default. It is weak, Swift already imported it as
+optional, and Objective-C only assigns it, so this is the
+safe direction.
+
+Tests: ModernTests/iTermStoplightHotboxTests.swift, 22
+tests, seen passing against the Objective-C with
+-nullability (Verdict: PASS).  17 of them were seen failing
+under 14 mutations of the Objective-C behind one run-time
+switch, one run each (two for the mouseDown mutation, whose
+first run did not have the switch active): slideOffset off
+by one, the fill drawn in the outline color, the tracking
+area made again on every update, hiding and moving to a
+window not forgetting the mouse, forgetMouse keeping the
+mouse inside, cursorUpdate inverted, mouseEntered storing
+the opposite of the delegate's answer, mouseExited leaving
+the hotbox revealed, mouseDownCanMoveWindow YES, the opaque
+rect empty, hitTest inverted, mouseDown never dragging, and
+trackClickForWindowMove: doing nothing.  Three more were
+seen failing under two mutations of the Swift port behind
+the same kind of switch, in one build with a run each:
+mouseDown with its drag decision inverted (all four
+mouseDown tests fail, including the two pass-on tests that
+no Objective-C mutation failed) and mouseExited with its
+guard inverted (both exit tests fail, including the exit
+without an entry). The remaining two,
+testRevealedStartsFalseAndCanBeSet and testDelegateIsWeak,
+test synthesized accessors with no body to break; only a
+change to the declarations could fail them, which needs a
+build of its own, so they were not seen failing. After the
+port the same tests passed with -nullability.
+
+Swift-Port: iTermStoplightHotbox kind=port
+
+2026-12-20: Discard status bar component edits on Cancel
+
+In Configure Status Bar, the Configure Component sheet kept
+the knob edits when Cancel was pressed.
+-[iTermStatusBarSetupKnobsViewController viewWillDisappear]
+called -commit, which wrote every knob's value into the
+component whichever button closed the sheet, and the
+component's change went on to the setup screen's apply
+block, which writes the layout to the profile. The knobs
+view controller no longer commits when its view disappears;
+the sheet's completion handler in
+iTermStatusBarSetupDestinationCollectionViewController
+already commits on OK, so OK still applies the edits and
+Cancel now discards them.
+
+The same completion handler disabled the Configure Component
+button after every sheet, so after Cancel it stayed disabled
+although the component was still selected. It now sets the
+button as selecting an item does: enabled when a selected
+component has knobs, disabled when nothing is selected.
+
+The knobs view controller also passed a knob's nil
+placeholder to -setDescription:placeholder:, whose
+placeholder does not take nil; the nullability run of the
+new tests reported it. It now passes an empty string, which
+is what the knob view controllers written in Swift already
+received for nil, so nothing a user sees changes.
+
+Tests: iTermStatusBarSetupConfigureComponentSheetTests
+drives the setup screen (with an empty component palette)
+holding a fixed-size spacer through Configure Component,
+edits the width knob, and closes the sheet as AppKit does:
+the knobs view controller's -viewWillDisappear, then the
+completion handler. testCancelDiscardsTheEditedKnob and
+testCancelLeavesConfigureComponentEnabled fail on the
+unfixed code for the bug's reasons.
+testOKAppliesTheEditedKnob and
+testOKLeavesConfigureComponentEnabledOnlyWithASelection are
+guards, seen failing under the mutations
+BUG2_MUTATE_OK_DROPS_COMMIT (OK no longer commits) and
+BUG2_MUTATE_NO_SELECTION_ENABLES (no selection enables the
+button).
+
+Settings: both settings windows open the same setup screen,
+iTermStatusBarSetupViewController (the classic window from
+ProfilesSessionPreferencesViewController, the new one from
+ProfilesSessionViews.swift), so the one fix and its tests
+cover both; neither window has a Configure Component path of
+its own.
+
+Swift-Port:
+2-wrong-behavior-canceling-a-status-bar-component-configuration-keeps-the-edits
+kind=fix
+
+2026-12-20: Port
+iTermPreferencesSearchEngineResultsWindowController to Swift
+
+The classic Settings window's search results panel is now a
+Swift class, pinned to its runtime name with
+@objc(iTermPreferencesSearchEngineResultsWindowController)
+so that
+iTermPreferencesSearchEngineResultsWindowController.xib (its
+File's Owner) still finds it; the xib is unchanged. The two
+outlets keep their key-value coding names (_tableView,
+_visualEffectView) through @objc names and stay strong,
+action: is an @IBAction with the same selector, and the
+class keeps its NSTableViewDelegate and
+NSTableViewDataSource conformances.  moveDown:, moveUp: and
+insertNewline: are overrides of NSResponder's methods with
+the same selectors. The class declares no initializer, so
+-initWithWindowNibName:, which PreferencePanel uses, is
+inherited.
+
+The delegate protocol
+iTermPreferencesSearchEngineResultsWindowControllerDelegate
+moves with the class into the Swift file, with the same
+runtime name, the same selectors and the same nullability (a
+nullable document for a selection, a nonnull one for an
+activation). Its one conformer, PreferencePanel, declares
+the conformance in its .m class extension and already
+imports iTerm2SharedARC-Swift.h, so it only loses its import
+of the deleted header. The bridging header is unchanged.
+
+Optional-ness widened: delegate is a weak optional (the
+header's weak property, nonnull by NS_ASSUME_NONNULL);
+selectedDocument was already nullable.
+
+Differences, none reachable from the app: documents read
+before any assignment was nil and is now an empty array
+(only the class reads it).  With no table view (before the
+window loads, or with a broken nib), selectedDocument,
+action:, moveDown: and moveUp: now do nothing or return nil.
+The Objective-C messaged the nil table and used row 0, so
+action: could hand the delegate nil (no documents yet) or
+the first document.  PreferencePanel loads the window before
+it assigns documents or forwards keys, and selectedDocument
+before the window loads returned nil in both
+(testNothingIsSelectedBeforeTheWindowLoads).
+
+Qualifying checks: Path: light (not trivial: T1, T2, T8);
+requires: 3a.  3a is met by @objc(Name) and
+testNibLoadsWithEveryOutletAndAction (the File's Owner's
+class, an NSPanel window whose delegate is the owner, both
+outlets in the window, the table's data source, delegate and
+target the owner, and the owner responding to action:). 3c:
+PreferencePanel.m:1540 names the class only as the nib name
+for -initWithWindowNibName:. 3f: the action: ib hit is this
+xib's table; the insertNewline: and moveDown: registry
+entries are iTermFindDriver's and the status bar knob
+controllers' doCommandBySelector: sites; the rest are other
+classes' or PreferencePanel's direct sends. 5c: main thread
+only.
+
+Tests:
+ModernTests/iTermPreferencesSearchEngineResultsWindowControllerTests.swift
+(17 tests), seen passing against the Objective-C and
+unchanged against the Swift. Each was seen failing under a
+mutation; two,
+testSettingDocumentsReloadsTheTableAndKeepsACopy and
+testDocumentsBeforeTheWindowLoadsSizeAndShowThePanel, only
+under NUMROWS, which breaks the row count they read, and not
+under a mutation of the documents setter or of the panel
+sizing (the setter's reload is caught by
+testMoreDocumentsAtTheMostRowsReloadTheTable).  Fifteen were
+shown on the Objective-C, with every mutation compiled into
+one build behind TEST_RUNNER_SERP_MUTATION and a passing run
+with the switch off in the same build; the runs reused that
+build with xcodebuild test-without-building. WINDOWDIDLOAD
+(a sidebar material) failed
+testWindowDidLoadMakesAnInvisibleClearPanel; MAXROWS (ten
+rows) failed testThePanelShowsAtMostTwentyRows; ORIGIN (top
+edge not kept) failed testDocumentsSizeThePanelAndShowIt;
+ALPHA (half opaque) failed it and
+testNoDocumentsHideThePanelWithoutResizingIt; SELECTED
+(always nil) failed
+testSelectedDocumentFollowsTheTableSelection and
+testSelectionChangesTellTheDelegate; NUMROWS (zero rows)
+failed the ten tests that need rows,
+testNumberOfRowsIsTheNumberOfDocuments among them; VIEWFOR
+(the identifier shown) failed
+testViewForRowShowsTheDisplayName; SELCHANGE (nil passed)
+failed testSelectionChangesTellTheDelegate; ACTION (always
+the first document) failed
+testActionActivatesTheSelectedDocument and
+testInsertNewlineActivatesTheSelectedDocument; MOVEDOWN (two
+rows) failed testMoveDownSelectsTheNextRowAndStopsAtTheLast.
+SETDOCS (no reloadData), MOVEUP (two rows) and INSERTNEWLINE
+(does nothing), whose target tests are disjoint, shared one
+run and failed testMoreDocumentsAtTheMostRowsReloadTheTable,
+testMoveUpSelectsThePreviousRowAndStopsAtTheFirst and
+testInsertNewlineActivatesTheSelectedDocument. SETDOCS alone
+had first survived the sixteen tests then written, because
+resizing the panel makes the table count its rows again;
+testMoreDocumentsAtTheMostRowsReloadTheTable was added for
+it (25 then 30 documents, so the frame does not change).
+The other two were shown on the Swift, with two mutations in
+one build switched by a file the test host reads and a
+passing run of all 17 with the switch off in the same build:
+NIB (windowDidLoad clears the table's target) failed
+testNibLoadsWithEveryOutletAndAction, and BEFORELOAD
+(selectedDocument returns a new document when there is no
+table) failed testNothingIsSelectedBeforeTheWindowLoads.
+
+Runtime snapshot comparison: FAIL only on the expected
+differences of a nib owner's outlets and a private helper,
+as for earlier ports of nib owners. Added: -_tableView,
+-set_tableView:, -_visualEffectView, -set_visualEffectView:
+and their properties, which the @objc outlet names create;
+the xib's outlets now connect through them. Removed:
+-updateFrameAndAlpha, now private Swift; nothing in the tree
+names that selector. CHECK AGAINST THE SOURCE: nothing
+observes or swizzles the class; delegate is declared weak;
+the four Objective-C ivars are gone, and they were reached
+only by the class itself and by the xib's outlets through
+key-value coding, which the accessors answer (the nib test
+reads them that way); -initWithWindow: and -initWithCoder:
+are inherited, not stubs, since the class declares no
+initializer and every stored property has a default (every
+test makes the controller with -initWithWindowNibName:).
+
+Generated declaration, compared with the old header: the
+same class, superclass, protocol and selectors; documents
+(nonatomic, copy) NSArray<iTermPreferencesSearchDocument *>
+* _Nonnull; delegate (nonatomic, weak) _Nullable;
+selectedDocument (nonatomic, readonly) _Nullable; moveDown:,
+moveUp:, insertNewline: with a nullable sender; the
+protocol's two methods with a nullable and a nonnull
+document; plus windowDidLoad, the table methods, action: and
+the two outlets, which the .m declared.
+
+Bridging probes: setDocuments: from Objective-C (by
+key-value coding) with an NSMutableArray keeps a copy
+(testSettingDocumentsReloadsTheTableAndKeepsACopy). No
+parameter changes meaning across the bridge: documents is an
+array of a Swift class, and every other parameter is an
+object passed through or an Int.
+
+No thread assertion: every entry is reached by nib loading,
+AppKit table callbacks or PreferencePanel's search field on
+the main thread.
+
+Unsafe constructs: none.
+
+Swift-Port:
+iTermPreferencesSearchEngineResultsWindowController
+kind=port
+
+2026-12-20: Port iTermEditSnippetWindowController to Swift
+
+The sheet that adds or edits a snippet, used by the Snippets
+settings and the Snippets tool, moves from
+iTermEditSnippetWindowController.{h,m} to
+iTermEditSnippetWindowController.swift. The class keeps its
+runtime name with @objc(iTermEditSnippetWindowController),
+which its xib's File's Owner and the nib name need, and
+-initWithSnippet:completion:, snippet, completion, ok:,
+cancel:, help:, -windowDidLoad and the token field delegate
+method keep their selectors.
+iTermSnippetsEditingViewController.m and iTermToolSnippets.m
+already imported iTerm2SharedARC-Swift.h and lose their
+import of the deleted header. The project file was changed
+with pbxproj_swap.py.
+
+Light path: qualify_unit.py at 9061d1385a printed Path light
+(not trivial: T1, T2), no FAIL, requires 3a and 3d, MANUAL
+3f and 5c, settled by reading: 3f, the ok:, cancel: and
+help: selector references are other classes', and this
+class's only hits are its xib's buttons; 5c, main thread
+only (the callers are action methods, and nib loading, the
+sheet's buttons and the token field are AppKit's). 3a is met
+by @objc(Name) and a nib-loading test; 3d (the nib is named
+after the class, reflective-sites.md section 5) by
+@objc(Name), NSStringFromClass(Self.self) as the nib name
+and the same test, which checks windowNibName. That registry
+bullet now names the Swift site in place of the deleted .m
+line.
+
+Translation notes: - The four outlets are @IBOutlet
+@objc(_titleView) var titleView and the
+  like, strong as the ivars were, so the nib's key-value
+  coding of "_titleView" finds -set_titleView:.
+- The initializer is a convenience initializer calling
+  -initWithWindowNibName:, an Objective-C initializer, so
+  the object is allocated once. The class declares no
+  designated initializer, so it inherits -initWithWindow:
+  and -initWithCoder:, which the header had marked
+  NS_UNAVAILABLE (a compile-time fence only; nothing calls
+  them), and with them NSWindowController's -init,
+  -initWithWindowNibName:, -initWithWindowNibName:owner: and
+  -initWithWindowNibPath:owner:, which nothing calls either.
+  Made that way, the completion is a block that does
+  nothing, where the Objective-C's was nil and OK would have
+  crashed calling it.
+- tags is [String]. OK reads the token field's object value
+with
+  as? [String] ?? []: an object value that is not an array
+  of strings now gives no tags, where the Objective-C put it
+  in the snippet as is.  A token field's object value is an
+  array of its tokens' strings.
+- The escaping conversions (selectedTag to the unsigned
+enum, and the
+  enum to selectItemWithTag:) use it_narrow, since an
+  escaping read from saved settings can be any value; an
+  imported Objective-C enum accepts every raw value, so its
+  initializer's fallback is never used.
+- Messages to a nil outlet or window are optional chains
+with the
+  Objective-C's zero results ("" and no tags; tag 0).
+- The three localized strings use
+String(localized:defaultValue:comment:)
+  with the same keys, English values and comments, in the
+  main bundle.
+- No unsafe construct. No thread assertion added.
+
+Bridging: initWithSnippet:'s snippet was already nullable
+and the completion's argument nullable; snippet stays
+nullable and completion nonnull. The bridged values are
+strings and an array of strings from an iTermSnippet, whose
+properties are nonnull; snippet.tags ?: @[] is the bridged
+[String], empty for nil.
+
+Snapshot (compare_runtime_snapshots.sh, before on the
+unchanged Objective-C and after, Development arm64): FAIL
+only on these, each accounted for: - Added -_titleView,
+-set_titleView: and a strong nonatomic _titleView
+  property, and the same for _valueView, _escapingButton and
+  _tokenView: the outlets are now Swift properties, as
+  above.
+- -tokenField:shouldAddObjects:atIndex: now encodes its
+index as q
+  (NSInteger) where it was Q (NSUInteger): Swift's
+  NSTokenFieldDelegate declares the index as Int, and a
+  method of another type would not be the protocol's. The
+  register holds the same bits; the method ignores the
+  index.
+- CHECK AGAINST THE SOURCE: the eleven Objective-C ivars
+become Swift
+  storage; the xib's outlets reach theirs through the new
+  accessors (the nib test reads them the same way), and
+  nothing else names any of them (git grep). completion's
+  copy attribute is unrecorded for a Swift closure property;
+  the generated header declares it copy. The class is
+  neither observed nor swizzled. -initWithWindow: and
+  -initWithCoder: are inherited, not stubs: the class
+  declares no designated initializer and every stored
+  property has a default; every test makes the controller
+  through -initWithSnippet:completion:, which reaches
+  -initWithWindow: through -initWithWindowNibName:.
+- Expected: the NSObject protocol property copies, the
+reordered
+  attribute strings, the Swift storage entries and the ivar
+  layout.
+
+Generated declaration (iTerm2SharedARC-Swift.h) against the
+old header: the same class, superclass, initializer (snippet
+_Nullable, completion _Nonnull taking an _Nullable snippet)
+and properties (completion nonatomic, readonly, copy,
+_Nonnull; snippet nonatomic, readonly, _Nullable); newly
+visible are the NSTokenFieldDelegate conformance, the four
+nullable IBOutlets, -windowDidLoad, ok:, cancel:, help:, the
+token field method, and -initWithWindow: and
+-initWithCoder:, which the header had marked unavailable. No
+parameter or result changes meaning across the bridge.
+
+Tests:
+ModernTests/iTermEditSnippetWindowControllerTests.swift, 16
+tests, passing against the Objective-C (header bridged in
+the lane only) and unchanged after the port, with the
+nullability sanitizer (Verdict: PASS). The pasteboard tests
+save and restore the general pasteboard's items, as
+BidiVisualCoordinateBugTests does. Mutations of the
+Objective-C, all in one build behind a scratch switch, run
+in groups whose target tests are disjoint, with a passing
+switch-off run in the same build: the given snippet's title,
+tags, escaping and GUID; the new snippet's ellipsized title,
+value, untitled title and value, GUID, escaping and tags;
+the stored completion; -snippet ignoring Cancel and its
+version; -windowDidLoad not filling the controls, enabling
+quote substitution, not setting the token field's delegate,
+and selecting the wrong escaping; ok: not reading the title,
+value, tags or escaping, not clearing Cancel, handing nil,
+not ending the sheet, and ending it before the completion;
+cancel: not setting Cancel, not calling the completion and
+not ending the sheet; help:'s heading and identifier; the
+token field delegate dropping tokens. Each failed its own
+tests with the wrong value. testClassIsFoundByItsRuntimeName
+is not mutable at run time (it guards the class's name). The
+escaping not being read in ok: shared a run with the given
+snippet's escaping, which masked it in
+testEscapingWithNoMenuItemKeepsTheDefaultSelection; that
+test was seen failing under the wrong-selection, nil-snippet
+and lost-completion mutations instead (a later run of that
+mutation alone came after the build had been replaced by the
+unmutated Objective-C and does not count).
+
+No behavior change.
+
+Swift-Port: iTermEditSnippetWindowController kind=port
+
+2026-12-20: Update three tests left stale by upstream
+commits
+
+The night's starting baseline (whole suite with -nullability
+on 9061d1385a) failed exactly three tests, none for an app
+bug.
+
+BindingTests.testFirstResponderActions: upstream added First
+Responder actions without recording their implementers. The
+Clone Session commits added cloneSessionInFloatingPane:,
+cloneSessionInNewTab:, cloneSessionInNewWindow:,
+cloneSessionSplitHorizontally: and
+cloneSessionSplitVertically: (PseudoTerminal), and 496fc6db8
+(Copy Special) added copyAsHTML:, copyCommandsAndOutput:,
+copyCommandsAndOutputAsHTML:,
+copyCommandsAndOutputAsMarkdown:, copyCommandsOnly: and
+copyOutputOnly: (PTYTextView, iTermComposerTextView).
+BindingFirstResponderTable gets exactly the lines the
+failing test printed.
+
+The two SSH tests in ProfileCommandWrappingTests
+(testSSHProfileWithShellIntegrationOffPassesTheFlag and
+testSSHProfileWithShellIntegrationOnDoesNot): 6ced1cb28 made
+the it2ssh path bare when it needs no quoting, because
+nushell and xonsh take a quoted string as a value, but the
+tests still required a closing quote after /it2ssh. They now
+require the -c argument to equal
+programWordForLoginShell(_:) of iTermPathToSSH() followed by
+the arguments (an exact match, tighter than the old suffix
+test), and check that the path ends in /it2ssh.
+LoginShellCommandTests covers the bare and quoted forms of
+programWordForLoginShell(_:) directly.
+
+No change to the app.
+
+Swift-Port: inherited-test-failures-2026-12-20 kind=tool
+
 2026-12-19: Make shell feminine throughout European
 Portuguese
 
