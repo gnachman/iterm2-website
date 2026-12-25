@@ -1,3 +1,227 @@
+2026-12-24: Add a release note for the SSH Integration
+hardening
+
+2026-12-24: Harden SSH Integration against forged control
+sequences
+
+Text printed to a terminal, or a malicious SSH server, could
+imitate SSH Integration's escape sequences and make iTerm2
+type into a shell or run ssh arguments of the remote's
+choosing on this Mac.
+
+- Lines the conductor types begin with ^C^U, so a shell that
+reads them
+  discards what was pending instead of running it.
+- Framer recovery begins only where a framing conductor runs
+at that
+  depth. With no conductor it is refused, except in a tmux
+  integration pane or an adopted orphaned job with an ssh
+  client, after the user agrees.
+- SendConductor makes a nonce, and conductor.sh's hook must
+repeat it
+  with exactly the fields it was sent.
+- it2ssh binds its arguments to its secret-server token on
+this Mac
+  before running ssh, using a bind key from a separate
+  socket that never leaves the Mac. Only a connection whose
+  arguments match that binding is local, and only a local
+  connection's ssh arguments run again here (Duplicate
+  Session, Split Pane, Clone Session, workgroup peers, saved
+  pending jumps). Split Pane goes to the outermost host
+  only.
+- SSHIdentity's command line is shell-quoted, and Split Pane
+and
+  Duplicate Session escape command lines for interpolated
+  strings.
+- Connections and workgroup hosts saved by earlier versions,
+whose
+  origin wasn't recorded, are confirmed with the user once
+  before their ssh arguments run here.
+
+2026-12-24: Credit Ryan Castellucci for the kitty file
+transmission report
+
+2026-12-24: Refuse CSI 13 t and CSI 14 t when untrusted
+
+Together, the window position (CSI 13 t) and pixel size (CSI
+14 t) tell what ReportWindowFrame does, which is refused
+when the terminal is untrusted. Refuse them too, as xterm
+does by default, and list them in the description of the
+setting in every language. The cell size (CSI 16 t) is still
+reported.
+
+2026-12-24: Require an absolute path for a kitty file
+transmission
+
+A t=f name that doesn't start with / was resolved against
+iTerm2's own working directory, which a program can't know.
+Refuse it with the usual read failure before anything on
+disk is looked at.
+
+(cherry picked from commit
+dbb09d268c54a7d47a63f5d796eeeb8573ab75b9)
+
+2026-12-24: Read only whole PNG files for kitty file
+transmissions
+
+A kitty graphics transmission from a file (t=f) is now
+accepted only for an uncompressed PNG with no offset or
+size, and the file must begin with the PNG signature before
+its size is checked. Every program seen using t=f sends
+whole PNG files; anything else goes through a temporary
+file, shared memory or direct data, which are unchanged.
+
+In a session that shell integration or the SSH integration
+reports is on another machine, transmissions from a file,
+temporary file or shared memory object are refused without
+being opened.
+
+2026-12-24: Correct the comments on DECRQSS dual-mode
+ordering
+
+Codes sort as strings, so 100-107 already sorted before 48.
+Only a bright foreground fallback (90-97) sorted after its
+dual-mode code.
+
+2026-12-24: Space a Latin term in the Japanese
+insecure-sequences description
+
+2026-12-24: Refuse the SSH conductor hook when untrusted
+
+DCS 2000p from untrusted output still started a conductor,
+which writes commands to the shell, and left the parser
+hooked so later output was swallowed. Refuse it the way a
+hook from an abandoned connection is refused, unhooking the
+parser. Also make the SendConductor test run it2ssh while
+trusted, so it checks the SendConductor gate itself.
+
+2026-12-24: Keep a bright fallback before its dual-mode
+color in DECRQSS
+
+The DECRQSS SGR answer is sorted by code. A dual-mode color
+whose light index is 8 to 15 falls back to SGR 90-97 or
+100-107, which sorted after 38:13 or 48:13, so replaying the
+answer cleared the dual-mode color. A dual-mode code now
+moves with the fallback before it.
+
+2026-12-24: List the newly refused sequences in the
+insecure-sequences setting
+
+The description of "Disable potentially insecure escape
+sequences" now names ReportWindowFrame, ReportScreenFrames,
+it2ssh, SendConductor and OSC 134, and says that SSH
+integration stops working, in every language.
+
+2026-12-24: Don't brighten an SGR 58 underline color for
+bold text
+
+The legacy renderer passed the cell's bold flag when
+resolving the underline color, so "brighten bold" changed
+it, while the Metal renderer passes NO. Match Metal.
+
+2026-12-24: Report FILE as Fi in the feature report
+
+FILE and FOCUS_REPORTING were both encoded as F in OSC 1337
+Capabilities and TERM_FEATURES, so a reader couldn't tell
+which one F meant. The spec at iterm2.com/feature-reporting
+now gives FILE the code Fi.
+
+2026-12-24: Refuse SSH integration, framer recovery and
+ReportWindowFrame when untrusted
+
+With "Disable potentially insecure escape sequences" on,
+these still worked:
+
+- OSC 1337;it2ssh started SSH integration, which holds the
+user's
+  keystrokes until a conductor runs, and SendConductor typed
+  the conductor into the shell. EndSSH, which would end it,
+  was already refused, so an untrusted program could leave
+  the session ignoring the keyboard.
+- OSC 134 started framer recovery, which types a recovery
+request into
+  the shell.
+- OSC 1337;ReportWindowFrame reported the window frame,
+though
+  ReportScreenFrames next to it was already refused.
+
+All three are now refused when the terminal is untrusted.
+Each test has a trusted control so the refusal can't pass
+vacuously.
+
+2026-12-24: Fix several SGR parsing and DECRQM/DECRQSS
+reporting bugs
+
+- DECRQM answered for mode 10016 instead of 1016, so a query
+for
+  SGR-pixel mouse reporting always got "permanently reset".
+- DECRQSS swapped the colors again when SGR 7 was on. The
+terminal's
+  graphic rendition keeps its colors as given; only cells
+  hold them swapped.
+- DECRQSS sorted the codes as strings, which put a dual-mode
+color
+  (38:13, 38:12, and the 48 and 58 forms) before its
+  fallback, so the fallback won on replay. Sort stably by
+  the code before the first colon instead, which leaves
+  every other answer unchanged.
+- A color index or component outside 0...255 is ignored, as
+in xterm,
+  while its parameters are still consumed. It used to be
+  stored as given, wrapped in the cell, and reported
+  unwrapped.
+- A basic or bright color (30-37, 40-47, 90-97, 100-107) now
+clears a
+  dual-mode color, so the cell no longer keeps drawing the
+  old light and dark colors.
+- An unknown underline style (4:6 and up) is ignored instead
+of
+  turning underline on in the last style used.
+- A parameter substring that starts with a colon, at the
+start or after
+  a semicolon, is a blank parameter whose subparameters are
+  ignored, as the parser's comment intended. It used to
+  become the parameter itself (CSI :3 m set italic) or
+  attach to the previous parameter (CSI 4;:3 m made a curly
+  underline). Two tests that relied on the old attachment
+  now check the overflow rules they were about in the new
+  terms.
+- Empty subparameters (::) are recorded, so 38:2::r:g:b with
+trailing
+  T.416 fields reads r, g and b instead of g, b and the
+  tolerance.
+
+2026-12-24: Keep non-ASCII bytes in a DCS payload
+
+The state machine for input without 8-bit controls was built
+with them, so in a UTF-8 session any continuation byte from
+0x84 to 0x9F ended a DCS early and the rest of it was shown
+as output. Bytes from 0x80 up also had no transition in
+passthrough, so they were dropped, and the binary garbage
+check would have stopped the DCS at them anyway.
+
+The payload is now kept as bytes (it is received before
+decoding).  Passthrough collects bytes from 0x80 up, or from
+0xA0 up where C1 controls are recognized, and the garbage
+check allows them. A DCS tmux; wrapper passes its bytes to
+the inner parser, which decodes them with the session's
+encoding, so a non-ASCII title or URL inside it survives.
+Sequences with an ASCII payload read it as Latin-1, which
+cannot fail.
+
+2026-12-24: Swift migration: file the settings panel nil
+getter crash
+
+Found while reading why the closing checks stalled after the
+night of 2026-12-20: a test host crashed in three sanitizer
+runs, and xcodebuild's wait for the crash report outlasted
+the stall watchdog.
+
+2026-12-24: Add a release note for faster tmux pane
+switching
+
+Issue 13305.
+
 2026-12-20: Skip work unrelated to tmux cursor colors when
 replaying escape sequence colors
 
