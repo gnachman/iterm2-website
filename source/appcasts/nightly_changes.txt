@@ -1,3 +1,523 @@
+2026-12-27: Show a zoomed tmux floating pane filling the tab
+
+When tmux zoomed a floating pane, iTerm2 maximized a tiled
+pane and hid the float, so typing went to a pane that
+couldn't be seen. The zoomed float is now shown over the
+tiled panes, lined up with them, with a title bar only if
+they have one. Floats tmux keeps in front of it (made with
+new-pane -A) stay in front. It shows as maximized, in the
+Maximize Active Pane menu item and with the maximized
+indicator.
+
+With a float active in front of a zoomed pane, toggling
+maximization zoomed the float. It now unzooms the zoomed
+pane, tiled or floating.  Moving to another tiled pane moves
+the zoom from the zoomed pane rather than from the float,
+and moving to the zoomed pane leaves the zoom alone.
+
+When a zoomed float covers the active tiled pane, as right
+after attaching, the tab follows tmux to its active float.
+The JSON layout parser now keeps tmux's active pane flag for
+this.
+
+A layout change that added panes always reached the tab as
+unzoomed.  It now carries the window's zoom flag, as other
+layout changes do.
+
+The Maximize Active Pane menu item is also refreshed after
+each tmux layout change, since tmux zooms after the menu
+item was chosen.
+
+2026-12-26: Trim release notes that shipped in 3.7.11
+
+Removes the 143 items that 3.7.11 released, leaving only
+changes that haven't shipped yet.
+
+2026-12-26: Let tab titles read HTML only between <html> and
+</html>
+
+The HTML tab titles checkbox becomes a three-way setting:
+never, always, or only text between <html> and </html>. In
+that mode a plain title like a < b shows as written, while a
+program that wants formatting wraps it in <html>...</html>.
+Each span is parsed on its own so unclosed tags can't style
+the rest of the title, and a span that crosses the
+title/subtitle line break is closed and reopened when drawn.
+
+The old HTMLTabTitles bool migrates to the new
+TabTitleHTMLMode key.  Compact pinned tabs and the overflow
+menu show visible text rather than markup.
+
+The title line of rich tab content follows the setting by
+default through a new "Same as Tab Titles" format choice,
+and open windows reload their tab content when it changes.
+
+2026-12-26: Add CVE IDs for the SSH Integration fixes to the
+release notes
+
+2026-12-26: Add a release note for nested SSH Integration on
+dash hosts
+
+(cherry picked from commit
+6ee4719a3644bc1fc29f1e94905ccb371e41efc3)
+
+2026-12-26: Run the nested SSH Integration jump script with
+bash on dash hosts
+
+When SSH Integration replays a nested hop (Duplicate
+Session, restore), the intermediate host's framer runs
+Conductor.jumpScript with /bin/sh, and conductor.sh sources
+it. The script embedded the bundled it2ssh, a bash script,
+directly, so on hosts where /bin/sh is dash (Debian, Ubuntu)
+it failed with "Syntax error: "(" unexpected" and the new
+tab died.
+
+The script is now POSIX sh: it removes itself, checks for
+bash, and execs bash -c with the unchanged bash code (it2ssh
+in a function plus the call with the already-quoted ssh
+arguments) as a single-quoted argument, so stdin stays the
+terminal. This works with framers and conductors already
+running on hosts.
+
+(cherry picked from commit
+8174c54e5e3494ea10a4712a6a27f3664fca81bb)
+
+2026-12-26: Show the chosen Edit > Actions item in the
+Select Menu Item editor
+
+Every item in Edit > Actions shares the accessibility
+identifier "applyAction:". The binding editor resolved the
+stored binding to the right menu item, but then selected the
+popup row by identifier alone, which picked the first
+action. Pressing OK without changes then rewrote the binding
+to that action (Q-vm1-02, the editor half of F-vm3-04). When
+several rows share the identifier, the popup now selects the
+row whose label matches, both when loading a binding and
+when the list is rebuilt.
+
+(cherry picked from commit
+780c122ac89fc0f6f720c5e1ef7739b6480952ab)
+
+2026-12-26: Confirm every hop before it2 clone reconnects to
+a nested host
+
+The nested-hop fix renamed WorkgroupRemoteHost's
+confirmation to confirmHops, which also asks about nested
+hops whose arguments weren't bound on this Mac. it2 clone,
+which exists only on master, still called the first-hop-only
+version.
+
+2026-12-26: Add a release note for confirming nested SSH
+Integration hops
+
+(cherry picked from commit
+73aac17e6d8ae45be0e80b27da7d2e7532806810)
+
+2026-12-26: Confirm nested SSH Integration hops before
+replaying them
+
+A nested SSH Integration connection's ssh arguments come
+from the host it is nested in, and any program on a host
+reached from there by plain ssh can forge its hook.
+Duplicate Session, duplicated tabs, windows and groups,
+workgroup peers and saved arrangements replayed every hop by
+running it2ssh with those arguments on the previous host, so
+a forged -oProxyCommand ran there.
+
+Now an inner hop is replayed only if the user agreed to its
+arguments, shown with the host they run on. The answer is
+saved with the conductor (missing in state from earlier
+versions, which is unconfirmed). Declining replays only as
+far as the last trusted hop; a workgroup peer isn't made.
+Saved reconnection info records whether each hop is trusted,
+and Conductor.startJumping replays only the trusted prefix,
+so old arrangements and every other replay path are gated
+too. A connection made by replaying a trusted jump with the
+same arguments is trusted itself.
+
+(cherry picked from commit
+77259e7f3d2e7875aad622068bdede80a6ff271e)
+
+2026-12-26: Don't tell an SSH profile's session to run
+it2ssh again
+
+With Disable potentially insecure escape sequences on, the
+announcement that SSH Integration is off ended by telling
+the user to run it2ssh again. A session started from an SSH
+profile never had the user run it2ssh, so it now says to
+turn the setting off and open the profile again (F-vm2-02
+follow-up).
+
+(cherry picked from commit
+c0b6eab25f6de95c903ee3da39ccef210290e1a2)
+
+2026-12-26: Don't record build-channel-dependent state in
+settings state snapshots
+
+GeneralPreferencesViewController disables Check for test
+releases and shows the nightly build notice only when the
+built Info.plist's testing feed is the nightly one.
+plists/iTerm2.plist is a gitignored copy of dev-iTerm2.plist
+(nightly) for development builds, but make-release replaces
+it with beta-iTerm2.plist, after which the test saw the
+checkbox enabled and failed. Neither the code nor the golden
+was wrong; the snapshot depended on the build channel. Treat
+both outlets as machine dependent, like the other controls
+whose state depends on the environment, and drop
+CheckTestRelease from the golden.
+
+(cherry picked from commit
+7245b6ded3de6e4a024c921dc33b596a78ece429)
+
+2026-12-26: Update the Advanced settings snapshot for the
+insecure sequences text
+
+9a8b0b0ec and 1d7b508c1 intentionally changed the
+description of Disable potentially insecure escape sequences
+to list the newly refused sequences. Regenerate the golden
+to match.
+
+(cherry picked from commit
+1de53eee41d22c327c3d0f03284bed13004e8d1c)
+
+2026-12-26: Keep the bind key socket path out of the
+retrospective log
+
+361f941a0 added two RLog calls that
+RetrospectiveLogPrivacyTests flags.  The bind key socket
+path is under the home directory, so it now uses the
+redacting form. The other logs localOrigin, which is a Bool,
+so it gets a Not private comment saying so.
+
+(cherry picked from commit
+a05cc041a7d20b0baada7fb85b22759af90b9129)
+
+2026-12-26: Revert "Free a closed tab's Metal drawables
+while other sessions keep drawing"
+
+QA on vm3 showed it frees nothing: owned unmapped memory per
+closed tab is the same as 3.7.10. setPurgeableState(.empty)
+apparently has no effect on CAMetalLayer drawable textures.
+F-vm3-07 will be fixed separately.
+
+This reverts commit 023e80fe6.
+
+2026-12-26: Have the online installer upgrade an outdated
+it2ssh
+
+2026-12-26: Have the online installer remove an outdated
+it2ssh
+
+(cherry picked from commit
+7c71c30139e7b7e9ffcde51eff6dd0cdf091d0b9, with the submodule
+change rebased onto master's pin as 3c725885d)
+
+2026-12-26: Add release notes for the 3.7.11beta2 QA fixes
+
+(cherry picked from commit
+83ffd188b6457c29669aa1ae842ea1c8b978a4e2)
+
+2026-12-26: Restore the window after a font round trip in a
+split window
+
+Changing one pane's font and changing it back (Cmd-+ then
+Cmd-minus, or switching the pane to a profile with another
+font and back, as Automatic Profile Switching does) shrank a
+split window on every round trip. Locking the changing pane
+during the refit stopped the old growth, but the other panes
+could lose a row or column to rounding, and a pane clipped
+by the edge of the screen never got its rows back, so four
+side-by-side panes lost about 28 points per round trip and a
+tall window lost hundreds. Profile switches shrank the
+window a row at a time until it was unusable. (F-vm2-13,
+F-vm2-14)
+
+Each tab now remembers its layout for each combination of
+its panes' fonts and restores it exactly when the fonts come
+back, as long as nothing but font changes has resized the
+window since. A profile reload announces the font change
+before its status bar changes the layout, so the remembered
+layout is the one from before the switch.
+
+(cherry picked from commit
+7882a41b9a97707c26e701bc3f892af181bafbc4)
+
+2026-12-26: Don't pass a nil script path after a status bar
+component evaluates
+
+Every successful evaluation of a script's status bar
+component asked the Scripts menu about a nil script path
+unless the user had launched the script from the component,
+which the nullability sanitizer reports.  Return early when
+there was no such launch. Adds tests that a script's status
+bar component shows its value in a session made after the
+script registered it (F-vm3-06), with a built-in function
+standing in for the script.
+
+(cherry picked from commit
+08f624a06bbbfe1413bd59808a14cca158c7b0ed)
+
+2026-12-26: Fire the right Edit > Actions item from a Select
+Menu Item binding
+
+AppKit gives a menu item with no identifier the name of its
+action as its accessibility identifier, so every item in
+Edit > Actions has "applyAction:". A binding stored that
+with the action's title, and the resolver matched the
+identifier first, so after the actions were reordered the
+binding ran the first action instead of the chosen one
+(F-vm3-04). When several items share the stored identifier,
+the stored title now picks among them, in both the runtime
+walker and the binding editor. A unique identifier still
+wins over the title.
+
+(cherry picked from commit
+6037e8dc0bb4588c5d2e77a435a87b306840baec)
+
+2026-12-26: Say how to add a workgroup in the Enter
+Workgroup trigger's empty menu
+
+With no workgroups, the Enter Workgroup trigger's parameter
+popup was an empty, tiny menu (F-vm2-18). A trigger can now
+give a placeholder for an empty popup, shown as its only,
+disabled, item. The Enter Workgroup triggers say there are
+no workgroups and where in Settings to add one.
+
+(cherry picked from commit
+6f06fdd9e7dd662e66aae5465cd4044a926e8c70)
+
+2026-12-26: Open classic Settings at the right place from
+Automatic Switching
+
+Use Classic Settings from Profiles > Automatic Switching,
+Smart Selection or Semantic History opened the classic
+window on General, because their settings are only search
+entries there, not controls found by key. Pages can now name
+their classic search key, and these three do. A global
+setting on a profile page now opens as global.
+
+(cherry picked from commit
+c50e7bdbc7fe0c3bd63a4a2753e716ebae78c2a9)
+
+2026-12-26: Save profiles added, duplicated or imported in
+Settings right away
+
+In the new Settings window, a profile made with +, Duplicate
+Profile or Import JSON Profiles wasn't saved until some
+other edit, so quitting lost it. Save the profile list as
+soon as the profiles are added.
+
+(cherry picked from commit
+046bb7afdd5e84015f02e6b9319ce17eb3fae2cf)
+
+2026-12-26: Fix crash when copying a session's settings to a
+profile
+
+Edit Session > Copy Current Settings to Selected Profile >
+Replace crashed every time, in both Settings windows. The
+Swift port passed ProfileModel's rawData method itself, not
+the profiles it returns, to user defaults, which rejected it
+as not a property list. Save through the model's flush
+instead, which also respects a command-line override of the
+profiles' location.
+
+(cherry picked from commit
+43ee25b83b56ea37ef6937d91862dbc20ded3eb4)
+
+2026-12-26: Keep tmux integration attached when quit leaves
+sessions running
+
+When quitting leaves jobs running so sessions can be
+restored at the next launch, each tmux gateway still sent
+detach to tmux on the way out. The tmux -CC client then sat
+waiting to exit, so the restored gateway got no answers: no
+tmux windows reopened and Slow tmux Response appeared.
+
+Skip the detach in that case for gateways that will be
+restored as gateways (tmux has named their session). A
+gateway still attaching is saved as a plain session, so it
+detaches as before.
+
+(cherry picked from commit
+e5b20a771dd64686ea3a894f65b7b9ea6eb654c7)
+
+2026-12-26: Split SSH Integration sessions to their host
+after a title change, and explain refusals
+
+Split Pane returned a divorced session's profile before
+pointing it at the session's SSH Integration host. A title
+set by the remote (vim, or a Debian prompt) divorces the
+session, so after running vim Split Pane silently opened a
+local shell, and for a connection restored from 3.7.10 it
+never asked Connect to This Host Again? (QA F-vm2-03,
+F-vm2-22). The divorced profile is now the base, and the
+same localOrigin gate decides whether ssh is added.
+
+When the host won't be reconnected because its ssh arguments
+may not run on this Mac, Split Pane, Duplicate Session and
+workgroup members went local or did nothing without a word
+(F-vm2-01, F-vm2-05). Keep the refusal but say why, once per
+connection, with an iTermWarning. A connection whose it2ssh
+got a valid token but bound no arguments (usually an it2ssh
+from 3.7.10) gets advice on updating it. The explanation is
+shown on user actions only (split, duplicate, entering a
+workgroup, activating a peer), not during restoration.
+
+(cherry picked from commit
+920c50dbe8d9f803d321d67a38ea0e49a494e216)
+
+2026-12-26: Restore kitty images that declare a resolution
+at their real size
+
+A kitty PNG whose declared resolution is not 72 dpi has a
+size in points that differs from its size in pixels.
+Restoring it built the image with its size in points as its
+pixel size, so a placement measured in pixels drew a tiny
+thumbnail (about 6 points for a typical high-dpi PNG) with
+the rest of its cells blank.
+
+Restore the image with its saved pixel size and its size in
+points, and fall back to the pixel size when the saved size
+in points is not a positive finite number. Found in QA as
+F-vm3-03.
+
+(cherry picked from commit
+473e81066ce7540c2e1183cd36111ace3b503f43)
+
+2026-12-26: Lay out profile list rows by hand so the
+Profiles tool can't pin a window's width
+
+With the Minimal or Compact theme and tabs on top, leaving
+native full screen left the window as wide as the screen,
+and it could not be made narrower until the theme changed or
+the app relaunched.
+
+The profile list's rows (iTermProfileListCellView, added
+with the new Settings window) were laid out with
+constraints. The toolbelt's Profiles tool shows those rows,
+and its toolbelt exists in every terminal window, shown or
+not, so the constraints engaged AppKit's layout engine
+there.  The engine turns every view's autoresizing mask into
+required constraints, and a stale frame then becomes a
+minimum window size (see iTermAutoresizingFloorAuditor).
+After full screen that minimum was the screen's width.
+
+The rows now compute their frames from their subviews'
+intrinsic sizes, matching the old constraints, and no longer
+engage the engine. This also makes the existing
+testToolbeltShown and
+testMinimalThemeWithToolbeltAndStatusBar floor tests pass
+again.
+
+(cherry picked from commit
+75028b8f5e4b3282ebef0bbe557299bd355fffd7)
+
+2026-12-26: Explain and end it2ssh connections that SSH
+Integration can't serve
+
+With Disable potentially insecure escape sequences on,
+iTerm2 refuses SSH Integration, so it2ssh's command on the
+host waited forever for a conductor with echo and signals
+off. Typing, Ctrl-C and exit did nothing, and nothing said
+why (F-vm2-02). SSH Integration stays off and iTerm2 still
+types nothing in response to untrusted output. Instead,
+it2ssh's binding, whose key never leaves this Mac, is
+checked and used up. If it is genuine, the session shows an
+announcement saying why the connection can't finish, with an
+End Connection button that stops that it2ssh and its ssh.
+Printed text can't forge or replay the binding.
+
+After a restart, choosing Don't Resume for an adopted
+session whose it2ssh printed framer output left a session
+that ignored typing, with no explanation (F-vm2-08). The
+question now explains that and offers End Connection as
+well.
+
+End Connection signals only an it2ssh script and the ssh
+processes under it, deepest first, never a plain ssh or the
+shell.
+
+(cherry picked from commit
+2cb7936dee7e79679fb7083449d01d329d8b1844)
+
+2026-12-26: Free a closed tab's Metal drawables while other
+sessions keep drawing
+
+Each tab open and close with the GPU renderer left about 35
+MB of "owned unmapped" memory (the released CAMetalLayer's
+drawable IOSurfaces) charged to the process. macOS only
+reclaimed it after the GPU had been idle for about a minute,
+so with any session producing output it accumulated
+indefinitely (1.4 GB after a 3-hour soak).
+
+iTermMetalLayerBox now remembers the drawable textures it
+hands out (weakly) and, when it goes away, marks the ones
+still alive purgeable-empty after a 2 second delay, which
+lets the system reclaim them. New layers never reuse those
+surfaces. QA finding F-vm3-07.
+
+(cherry picked from commit
+57798569f674b8b89e5aba5451aa3acfa973ccaf)
+
+2026-12-26: Fix a crash when right-clicking text in an SSH
+Integration session
+
+The context menu asked the conductor whether it could
+download the file on the clicked line, passing the session's
+scp path for that line. That path is nil when the line's
+remote host is unknown or is localhost, and the nil reached
+Conductor.canTransferFilesTo(_:), whose parameter was a
+non-optional SCPPath, so it crashed. The parameter is now
+optional and a nil path can't be transferred, and the text
+view no longer asks when it has no path. (F-vm2-04)
+
+(cherry picked from commit
+e9694aa673b81c20a3ba06e401a1947401a7fc7a)
+
+2026-12-26: Read EOLs sequentially when restoring a fold's
+saved objects
+
+Placing saved interval tree objects read the restored rows
+one at a time, and each read found its row by scanning the
+line block from its start, so a large fold cost time
+proportional to its rows times the raw lines in its block.
+
+- Add a sequential EOL reader to LineBlock, LineBuffer and
+VT100ScreenState
+  (an optional iTermTextDataSource method) that finds the
+  first row once and steps through the raw lines from there.
+- Rewrite SavedIntervalTreeObjectPlacer to read EOLs in
+growing batches,
+  only as far as the objects need, and binary-search a
+  running cell count.
+- Remove iTermTextExtractor's
+rowCountForRawLineEncompassingWithAbsY: and
+  cellCountInWrappedLineWithAbsY:, which only the placer
+  used.
+
+2026-12-26: Fix a hang when unfolding a fold with many marks
+
+Restoring a fold's saved interval tree objects walked the
+restored lines from the fold start once per object, and
+every row it read derived the line attribute from the
+external attributes of the whole raw line. A fold of a long
+command output with marks spread through it could take
+minutes.
+
+- Place saved objects with one walk shared by all objects,
+caching where
+  raw lines start and how many cells precede each row.
+- Read rows without deriving the line attribute when only
+the EOL and the
+  characters are needed (lineHasSoftEol:,
+  cellCountInWrappedLineWithAbsY:).
+- Fix rowCountForRawLineEncompassingWithAbsY: after
+scrollback overflow,
+  which put unfolded marks back on the wrong lines.
+- Make uniformLineAttribute stop at the first attribute that
+rules out a
+  shared value instead of sorting and comparing every key.
+
 2026-12-24: Add a release note for the SSH Integration
 hardening
 
