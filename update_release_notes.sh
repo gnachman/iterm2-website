@@ -7,8 +7,9 @@
 # With --dry-run (or -n) nothing is written: it shows a diff of each file it
 # would change and lists the steps it would take on the server.
 #
-# The notes file holds only the notes (the same text as docs/notes-<version>.txt
-# in the iTerm2 repo), not the signature block.
+# The notes file holds the notes (the same text as docs/notes-<version>.txt in
+# the iTerm2 repo). If it is a whole changelog, the signature block at the end
+# is trimmed off and the existing signature is kept.
 #
 # It:
 #   1. Rewrites downloads/<track>/iTerm2-<version>.changelog with the new notes,
@@ -76,8 +77,8 @@ case "$FIRST_LINE" in
     "Version $VERSION "*) ;;
     *) die "$NOTES should start with \"Version $VERSION \" but starts with \"$FIRST_LINE\"" ;;
 esac
-if grep -q -e "-----BEGIN PGP" -e "^You can use the following to verify" "$NOTES"; then
-    die "$NOTES contains a signature block; give only the notes"
+if grep -q -e "^-----BEGIN PGP" -e "^You can use the following to verify" "$NOTES"; then
+    echo "$NOTES includes a signature block; ignoring it and everything after it."
 fi
 
 NAME="$(echo "$VERSION" | tr . _)"
@@ -94,8 +95,11 @@ if [ -z "$TAIL_START" ]; then
     TAIL_START="$(grep -n -m1 "^-----BEGIN PGP SIGNED MESSAGE-----" "$CHANGELOG" | cut -d: -f1 || true)"
 fi
 
-# Notes with trailing blank lines removed, ending in exactly one newline.
-awk '{ lines[NR] = $0 } END { n = NR; while (n > 0 && lines[n] ~ /^[ \t\r]*$/) n--; for (i = 1; i <= n; i++) print lines[i] }' \
+# Notes up to any signature block, with trailing blank lines removed, ending in
+# exactly one newline.
+awk '/^You can use the following to verify/ || /^-----BEGIN PGP/ { exit }
+     { lines[NR] = $0 }
+     END { n = NR; while (n > 0 && lines[n] ~ /^[ \t\r]*$/) n--; for (i = 1; i <= n; i++) print lines[i] }' \
     "$NOTES" > "$WORK_DIR/notes"
 
 if [ -n "$TAIL_START" ]; then
