@@ -1,3 +1,32 @@
+2026-12-27: Restore a zoomed tmux pane at the size tmux
+captured it at
+
+A zoomed tmux window opens unzoomed and is zoomed once it is
+open, so a zoomed pane's session starts at its unzoomed
+size. tmux captures the pane's screen and cursor at its
+zoomed size, and they were restored at the smaller size.
+Restoring the screen assumes the grid is as tall as tmux's,
+so when tmux's screen was not full (after a clear, say) the
+cursor ended up on the wrong line, new output appeared away
+from the prompt, and the later grow to the zoomed size
+pulled back lines tmux had cleared. Zoomed floating panes,
+which are small, showed it every time.
+
+The screen and cursor are now restored at tmux's size. If
+the window stays zoomed the pane keeps that size, since the
+zoom gives it that size anyway; otherwise tmux unzooms it
+too, so it is fitted to its cell. A float zoomed in a window
+that stays zoomed is placed at its zoomed size when its tab
+opens, rather than shrunk and grown again.
+
+Because a zoomed pane is now loaded at the size tmux counted
+its scrolled lines for, the tracker takes the count right
+away, and the pending count it kept until the pane reached
+its zoomed size is gone.
+
+Restoring a history with an empty line passed a NULL buffer
+to -appendLine:, which requires one.
+
 2026-12-27: Show a zoomed tmux floating pane filling the tab
 
 When tmux zoomed a floating pane, iTerm2 maximized a tiled
